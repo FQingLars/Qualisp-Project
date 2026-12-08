@@ -1,15 +1,16 @@
 # Глава 16. Пакеты и FFI
 
-В 0.19.20 «пакетная экосистема» в смысле центрального реестра отсутствует, но пакеты как формат уже есть. Внешний код попадает в программу несколькими способами: быть частью встроенной stdlib (`import`), лежать в `.qlsl`-пакете, быть отдельным `.qlsp`-файлом, быть разделяемой C-библиотекой через FFI, быть встроенным через `libqualisp`/Python или подключить LSP-сервер из исходников для редактора. Ни `qvalent`, ни `pkg-install`, ни `http-get` нет: `.qlsl` распространяется файлом. Зато есть детерминированный упаковщик `qualisp-pack`, поиск пакетов по `--path`/`QUALISP_PATH`, lock-файл `qualisp.lock`, edge-профиль stdlib, исполняющий C ABI `libqualisp`, Python-wheel, QSRD и кросс-платформенный FFI-трамплин. LSP (`libqualisplsp` + `qualisp-lsp`) по-прежнему собирается из исходников, и его бинарник/VSIX **в релизные ассеты не входят** (§16.7).
+В 0.20.3 «пакетная экосистема» в смысле центрального реестра отсутствует, но пакеты как формат уже есть. Внешний код попадает в программу несколькими способами: быть частью встроенной stdlib (`import`), лежать в `.qlsl`-пакете, быть отдельным `.qlsp`-файлом, быть разделяемой C-библиотекой через FFI, быть встроенным через `libqualisp`/Python или подключить LSP-сервер из исходников для редактора. Ни `qvalent`, ни `pkg-install`, ни `http-get` нет: `.qlsl` распространяется файлом. Зато есть детерминированный упаковщик `qualisp-pack`, поиск пакетов по `--path`/`QUALISP_PATH`, lock-файл `qualisp.lock`, edge-профиль stdlib, исполняющий C ABI `libqualisp`, Python-wheel, QSRD и кросс-платформенный FFI-трамплин. LSP (`libqualisplsp` + `qualisp-lsp`) по-прежнему собирается из исходников, и его бинарник/VSIX **в релизные ассеты не входят** (§16.7).
 
 ## 16.1 Способы подключить код
 
 | Способ | Что это | Python-аналог |
 |---|---|---|
-| `(import модуль)` | один из 13 модулей stdlib; в обычной сборке вшиты в бинарник | `import` из стандартной библиотеки |
+| `(import модуль)` | один из 18 модулей stdlib; в обычной сборке вшиты в бинарник | `import` из стандартной библиотеки |
 | `(import модуль)` + `--package pkg.qlsl` | модуль из подключённого `.qlsl`-пакета; поиск идёт после встроенных | `pip install` + `import` |
 | `--path dir` / `QUALISP_PATH` | каталог с `*.qlsl` или отдельный архив; каталог сканируется лексикографически | `PYTHONPATH` |
 | `--lock qualisp.lock` / `QUALISP_LOCK` | фиксированный набор пакетов с проверкой SHA-256, имён и версий | `pip freeze` + lock-файл |
+| `--backend rocm --backend-package rocm.qlsl` | внешний device-бэкенд из `.qlsl`; `QUALISP_BACKEND` | `torch.device` + CUDA-плагин |
 | отдельный `script.qlsp` | файл, переданный раннеру `qualisp script.qlsp [args…]` | `python script.py` |
 | `(ffi-load path)` + `(ffi-defun …)` | разделяемая C-библиотека с объявленными сигнатурами | `ctypes.CDLL` + `argtypes`/`restype` |
 | `libqualisp` C ABI / Python `Session` | встроить исполняющий рантайм в C-хост или Python-процесс | CPython embedding / `ctypes` |
@@ -46,7 +47,7 @@ zig build pack
 qualisp --package zig-out/share/qualisp/stdlib.qlsl script.qlsp
 ```
 
-Edge-профиль `zig build -Dembed-stdlib=false` оставляет в бинарнике только bootstrap `core`+`error`, а остальные 11 модулей ищет в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в `--package`. `-Dstrip=true` уменьшает артефакты. В тестовой сборке модули всегда вшиты (`builtin.is_test`), чтобы тесты не зависели от файла рядом.
+Edge-профиль `zig build -Dembed-stdlib=false` оставляет в бинарнике только bootstrap `core`+`error`, а остальные 16 модулей ищет в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в `--package`. `-Dstrip=true` уменьшает артефакты. В тестовой сборке модули всегда вшиты (`builtin.is_test`), чтобы тесты не зависели от файла рядом.
 
 ### Поиск пакетов: `--path` и `QUALISP_PATH`
 
@@ -84,6 +85,17 @@ qualisp --no-lock app.qlsp
 
 > 🐍 `--path` ≈ `PYTHONPATH`, `qualisp.lock` ≈ `pip freeze`/lock-файл пакетного менеджера, только без сети и индекса: архив всё равно распространяется файлом.
 
+### Бэкенды как `.qlsl`-пакеты
+
+Внешний вычислительный бэкенд — тоже `.qlsl`-пакет, но подключается не через `import`, а флагами `--backend`/`--backend-package` (или `QUALISP_BACKEND`). Штатный пример — `backends/rocm`: `zig build pack-rocm` собирает `rocm.qlsl`, после чего:
+
+```bash
+qualisp --backend rocm --backend-package ./rocm.qlsl app.qlsp
+QUALISP_BACKEND=rocm qualisp app.qlsp
+```
+
+Пакет бэкенда может прийти и через `--path`/lock. В Python — `Session(backend="rocm", backend_package="rocm.qlsl")` и `ql.set_backend(...)`; в C ABI — `ql_session_set_backend`. Бэкенд регистрирует `device-register`; без активного бэкенда `to-device` даёт runtime-ошибку, а `--backend cpu` оставляет вычисления на CPU. Подробности и список поддерживаемых операций — гл. 11.
+
 ### 16.2.1 `libqualisp`: исполняющий C ABI
 
 `src/runtime_abi.zig` собирает `libqualisp.so`/`qualisp.dll` — отдельную библиотеку исполняющего рантайма, не путать с analysis-only `libqualisplsp` для LSP. Внутри — настоящая `Session` с JIT, собственным `std.Io.Threaded`, c-аллокатором и мьютексом вокруг вызовов.
@@ -95,6 +107,7 @@ void     ql_session_free(Handle *);
 int      ql_session_add_package(Handle *, const char *path);
 int      ql_session_add_search_path(Handle *, const char *path);
 int      ql_session_load_lock(Handle *, const char *path);
+int      ql_session_set_backend(Handle *, const char *name);
 char    *ql_session_eval(Handle *, const char *source, const char *file);
 void     ql_string_free(char *);
 const char *ql_session_last_error(Handle *);
@@ -104,7 +117,7 @@ const char *ql_session_last_error(Handle *);
 
 ### 16.2.2 Python-пакет `qualisp`
 
-Wheel `qualisp-0.19.20-py3-none-<platform>` содержит `libqualisp` и `stdlib.qlsl`; обёртка — тонкий ctypes-слой, вся работа (reader, checker, JIT, исполнение) остаётся в Zig. `ctypes` отпускает GIL на время вызова, поэтому разные `Session` могут работать параллельно; одна сессия сериализует вызовы мьютексом.
+Wheel `qualisp-0.20.3-py3-none-<platform>` содержит `libqualisp` и `stdlib.qlsl`; обёртка — тонкий ctypes-слой, вся работа (reader, checker, JIT, исполнение) остаётся в Zig. `ctypes` отпускает GIL на время вызова, поэтому разные `Session` могут работать параллельно; одна сессия сериализует вызовы мьютексом.
 
 ```python
 from qualisp import Session
@@ -120,9 +133,12 @@ with Session(search_path="packages") as ql:   # все *.qlsl из катало�
 
 with Session(lock="qualisp.lock") as ql:      # фиксированный набор + SHA-256
     ql.load_lock("other.lock")
+
+with Session(backend="rocm", backend_package="rocm.qlsl") as ql:
+    ql.set_backend("rocm")                    # переключение во время работы
 ```
 
-`Session(*packages, library=None, search_path=None, lock=None)`: `lock` и `search_path` взаимоисключающие (`ValueError`). Если не передано ни пакетов, ни lock/search path, подключается встроенный `stdlib.qlsl`. `Session()` ищет библиотеку через `QUALISP_LIB`, затем рядом с пакетом и в `zig-out/lib`; `stdlib.qlsl` — через `QUALISP_STDLIB` или рядом с пакетом. Ошибки приходят как `QualispError`. Есть также кодогенератор `Program`/`Sym`/`Type`/`SList`/`Call`: он только рендерит S-выражения (`defun`, `defvar`, `call`, литералы), а `Session.run(program)` отправляет текст в тот же конвейер; второго AST или Python-макросов нет.
+`Session(*packages, library=None, search_path=None, lock=None, backend=None, backend_package=None)`: `lock` и `search_path` взаимоисключающие (`ValueError`). Если не передано ни пакетов, ни lock/search path, подключается встроенный `stdlib.qlsl`. `Session()` ищет библиотеку через `QUALISP_LIB`, затем рядом с пакетом и в `zig-out/lib`; `stdlib.qlsl` — через `QUALISP_STDLIB` или рядом с пакетом. Ошибки приходят как `QualispError`. Есть также кодогенератор `Program`/`Sym`/`Type`/`SList`/`Call`: он только рендерит S-выражения (`defun`, `defvar`, `call`, литералы), а `Session.run(program)` отправляет текст в тот же конвейер; второго AST или Python-макросов нет.
 
 > 🐍 `import ml` ≈ `import sklearn.metrics` из уже установленного окружения; `.qlsl` ≈ локальный wheel без индекса, а `Session` ≈ встроенный CPython, только язык другой.
 
@@ -217,20 +233,38 @@ FFI — примитивы рантайма, а не модуль. Реализ�
 
 Ошибки типа/диапазона — `RuntimeError`. Возврат `ptr` — `:ptr` или `nil` для NULL.
 
+### 16.4.3.1 Указатели и память
+
+Для бэкендов и C-структур есть явные примитивы над `:ptr`:
+
+| Примитив | Контракт |
+|---|---|
+| `(ptr-alloc n)` | выделить `n` байт, `n ≥ 0`; вернуть `:ptr` |
+| `(ptr-free p)` | освободить указатель; `nil` допустим |
+| `(ptr-add p n)` | сдвинуть указатель на `n` байт |
+| `(ptr-ref p)` / `(ptr-set p q)` | прочитать/записать указатель в поле-указатель |
+| `(ptr-load-i32 p)` / `(ptr-load-i64 p)` / `(ptr-load-f32 p)` / `(ptr-load-f64 p)` | типизированное чтение по адресу |
+| `(ptr-store-i32 p v)` / `(ptr-store-i64 p v)` / `(ptr-store-f32 p v)` / `(ptr-store-f64 p v)` | типизированная запись |
+| `(ptr-is-null p)` | `:bool` |
+| `(cstring-ptr s)` | выделить NUL-терминированную копию строки, вернуть `:ptr` |
+| `(ptr-string p)` | скопировать C-строку в `:string`; отсутствие NUL — ошибка |
+
+Это не сборщик мусора: `ptr-alloc`/`cstring-ptr` требуют явного `ptr-free`. Указатели не сериализуются в образ и не переживают границу формы автоматически.
+
 ### 16.4.4 Трамплин ABI
 
-`FfiArgs { ints[6], sses[8], target, ret_i }` — ABI-блок, общий для обеих ОС (массивы хранят значения по классу, а не по позиции).
+`FfiArgs { ints[16], sses[8], target, ret_i }` — ABI-блок, общий для обеих ОС (массивы хранят значения по классу, а не по позиции). Допускается до 16 целочисленных/ptr-аргументов, до 8 SSE и не более 32 аргументов всего; лишние целочисленные аргументы уходят в стек.
 
 | ОС | Распределение аргументов |
 |---|---|
-| Linux / SysV | int → `rdi,rsi,rdx,rcx,r8,r9`; float → `xmm0..xmm7`; ≥6 int или ≥8 SSE — отказ |
+| Linux / SysV | первые 6 int → `rdi,rsi,rdx,rcx,r8,r9`; остальные int/ptr → стек; float → `xmm0..xmm7` |
 | Windows / Win64 | регистры выбираются **по позиции аргумента**: i<4 → i-й регистр своего класса (`rcx/rdx/r8/r9` либо `xmm0..xmm3`); i≥4 → стек `[rsp+32+8*(i-4)]`, 32 байта shadow space, кадр выровнен по 16 |
 
 Ловушка Win64:
 - `(f64, u64)` → `xmm0` + `rcx`;
 - `(u64, f64)` → `rcx` + `xmm1` (xmm0 при этом мусор).
 
-Генерируемый код: `push rbx; mov rbx,rdi` → аргументы → `call [target]` → возврат (`rax` для int/ptr, `xmm0` → `ret_i` для f32/f64 через `movq`/`movss`) → `pop rbx; ret`. Проверено под Wine на `kernel32` (`GetCurrentProcessId`, `lstrlenA`, `MultiByteToWideChar` с 6 аргументами), `msvcrt pow` и сгенерированных DLL со смешанными и стековыми аргументами. Тесты: **1095 на Linux и 1095 на Windows** (3 POSIX-FFI пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы).
+Генерируемый код: `push rbx; mov rbx,rdi` → аргументы → `call [target]` → возврат (`rax` для int/ptr, `xmm0` → `ret_i` для f32/f64 через `movq`/`movss`) → `pop rbx; ret`. Проверено под Wine на `kernel32` (`GetCurrentProcessId`, `lstrlenA`, `MultiByteToWideChar` с 6 аргументами), `msvcrt pow` и сгенерированных DLL со смешанными и стековыми аргументами. Тесты: **1204 на Linux и 1204 на Windows** (3 POSIX-FFI пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы).
 
 | Ограничение | Комментарий |
 |---|---|
@@ -311,15 +345,18 @@ Q2 — секция `model`:
 C-хост теперь существует (`libqualisp`, §16.2.1), а CLI остаётся основным способом запуска. Отдельный C ABI у LSP (`libqualisplsp`) — analysis-only и собирается из исходников (§16.7).
 
 ```text
-usage: qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--path <dir>]
+usage: qualisp [--backend <name>] [--backend-package <pkg.qlsl>]
+               [--trace <file.json>] [--package <pkg.qlsl>] [--path <dir>]
                [--lock <file>] [--no-lock] [script.qlsp [args...]]
 ```
 
 | Формы/флаги | Поведение |
 |---|---|
-| `--version` | `qualisp 0.19.20`, exit 0 |
+| `--version` | `qualisp 0.20.3`, exit 0 |
 | `--help`, `-h`, `-v` | usage + `error: BadArguments`, exit 1 |
 | `--trace` без файла | `BadArguments` |
+| `--backend` без имени | `BadArguments`; `cpu` — встроенный, остальные — из пакета |
+| `--backend-package` без файла | `BadArguments`; `.qlsl` с внешним бэкендом |
 | `--package` без файла | `BadArguments`; флаг можно повторять, пакеты подключаются по порядку |
 | `--path` без значения | `BadArguments`; флаг можно повторять, каталог сканируется лексикографически |
 | `--lock` без файла | `BadArguments`; проверяет все записи до применения |
@@ -375,6 +412,6 @@ C ABI (`src/lsp_abi.zig`) экспортирует `ql_analyzer_new`/`free`, `ql
 
 Проверка: 16 Zig ABI-тестов и 12 Rust-интеграционных тестов над stdio (initialize/capabilities, пустые диагностики, old-syntax diagnostic, didChange, UTF-16-колонки, documentSymbol, definition+hover, completion, documentHighlight, semanticTokens, hover с формой и комментарием, definition из другого файла); мок-тест расширения — `node editors/vscode/test/smoke.js`.
 
-**Честно про поставку.** В ассетах 0.19.20 восемь файлов: два `qualisp`, три `qprof`, два Python-wheel (`qualisp-0.19.20-py3-none-linux_x86_64.whl`, `...-win_amd64.whl`) и `SHA256SUMS.txt`. `libqualisp` лежит внутри wheel, отдельного ассета нет. Готового `qualisp-lsp`, standalone `libqualisplsp.so/.dll` и `.vsix` там **нет**. LSP поставляется в исходниках: чтобы получить сервер и расширение, соберите их локально — `bash tools/lsp/build.sh` (результат — `zig-out/lsp/`), затем `node editors/vscode/test/smoke.js` или `python3 editors/vscode/package-vsix.py` (самодостаточный `zig-out/qualisp.vsix`, ставится `codium --install-extension zig-out/qualisp.vsix --force`, без `vsce` и npm). Пути переопределяются настройками `qualisp.lsp.serverPath` / `qualisp.lsp.libraryPath`. Демо — `examples/lsp-demo.qlsp` (гл. 17.8).
+**Честно про поставку.** В ассетах 0.20.3 восемь файлов: два `qualisp`, три `qprof`, два Python-wheel (`qualisp-0.20.3-py3-none-linux_x86_64.whl`, `...-win_amd64.whl`) и `SHA256SUMS.txt`. `libqualisp` лежит внутри wheel, отдельного ассета нет. Готового `qualisp-lsp`, standalone `libqualisplsp.so/.dll` и `.vsix` там **нет**. LSP поставляется в исходниках: чтобы получить сервер и расширение, соберите их локально — `bash tools/lsp/build.sh` (результат — `zig-out/lsp/`), затем `node editors/vscode/test/smoke.js` или `python3 editors/vscode/package-vsix.py` (самодостаточный `zig-out/qualisp.vsix`, ставится `codium --install-extension zig-out/qualisp.vsix --force`, без `vsce` и npm). Пути переопределяются настройками `qualisp.lsp.serverPath` / `qualisp.lsp.libraryPath`. Демо — `examples/lsp-demo.qlsp` (гл. 17.8).
 
 > 🐍 Как `rust-analyzer`: бинарник всегда можно собрать из исходников, но в готовый релиз языка он не обязательно входит. Расширение при этом тонкое, как клиент LSP на чистом JS, а не сам компилятор на TypeScript.

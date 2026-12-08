@@ -45,6 +45,14 @@
 - `(grad-of t)` возвращает stable-градиент или нули той же формы/dtype.
 - Повторный `grad!`, новый вызов графа или конец формы освобождают per-run пул; `last_run` сбрасывается на границе top-level формы.
 
+**Исполнение на устройстве.** Если активен внешний backend, forward графа идёт
+через `exec.runDevice`: те же тензорные операции диспетчеризуются на устройство,
+активации остаются для `grad!`, а backward пока интерпретируется. Скомпилированные
+HLO-страницы по-прежнему CPU; device-путь поддерживает elementwise, matmul,
+transpose, reshape/copy, fill, полные и осевые редукции, `softmax`/`log-softmax`
+и их backward. `conv2d`, pooling, `gather`, `slice` и `ns-if` на устройстве
+отвергаются `DeviceUnsupported` (гл. 11).
+
 > 🐍 `grad!` ≈ `loss.backward()`, `grad-of` ≈ `w.grad`. Вызов графа и `grad!` должны быть в одной top-level форме: `last_run` живёт ровно до её конца. Сам градиентный тензор после этого лежит в stable.
 
 ## 7.4 Оптимизаторы

@@ -431,7 +431,36 @@ Backward:
 
 Символьный слой живёт на S-выражениях в глобальном/world-памяти (гомоиконность), нейронный компилируется через HLO (гл. 10). Qualisp сознательно разделяет эти миры: интроспекция термов не мешает нативной скорости тензорных ядер.
 
-## 14.12 Известные ограничения
+## 14.12 canon, digest и fol
+
+Рядом с `symbolic` в 0.20.x появились два небольших модуля для работы с термами как с данными:
+
+- **`canon`** — `(canonical value)` и `(digest value)`. `canonical` вызывает примитив `write-canonical` и даёт стабильную строку: для ADT — `(TYPE CTOR field...)`, для модульного типа — `((MODULE TYPE) CTOR ...)`. `digest` — SHA-256 этой строки в lowercase hex. Для mutable-структур, функций, тензоров, future, result и указателей канонического представления нет — `write-canonical` их отвергает.
+- **`fol`** — 38 экспортов для термов и формул логики первого порядка: конструкторы сортов (`fol-sort-bool`, `fol-sort-num`, `fol-sort-name`, `fol-sort-arrow`), термов (`fol-var`, `fol-const`, `fol-app`), формул (`fol-atom`, `fol-not`, `fol-and`, `fol-or`, `fol-implies`, `fol-forall`, `fol-exists`), предикаты/аксессоры, `fol-free` и capture-avoiding `fol-subst`.
+
+```lisp
+(import canon)
+(import fol)
+
+(defadt expr
+  (lit ((value . :fixnum)))
+  (add ((left . (:adt expr)) (right . (:adt expr)))))
+
+(canonical (add (lit 1) (lit 2)))
+; → "(EXPR ADD (EXPR LIT 1) (EXPR LIT 2))"
+
+(digest (add (lit 1) (lit 2)))  ; → 64-символьный hex
+
+(fol-forall 'x (fol-sort-num)
+  (fol-implies (fol-atom 'positive (list (fol-var 'x)))
+               (fol-atom 'nonnegative (list (fol-var 'x)))))
+```
+
+`fol-subst` переименовывает связанные переменные через `gensym`, поэтому подстановка не захватывает свободные имена. Это представление и нормализация, а не решатель: унификации, доказательств и SMT-интеграции в `fol` нет. Примитив `sha256` доступен и напрямую — он возвращает lowercase hex.
+
+> 🐍 `canonical` — детерминированный `repr` для структурно равных значений, `digest` — `hashlib.sha256(...).hexdigest()`, а `fol` — минимальный AST для формул, без `sympy.logic`-вывода.
+
+## 14.13 Известные ограничения
 
 - `diff` не приводит подобные (`d(x·x)/dx = (+ X X)`); приведение — в `diff-canonical`/`collect`.
 - `diff` не знает `matmul`/`transpose`/`reshape`/`softmax`/масок: отказ `diff: not elementwise; use grad`; `relu` даёт `diff: relu is not differentiable symbolically`. Для них есть `(grad term var)` (reverse-mode, §14.7).
@@ -445,4 +474,4 @@ Backward:
 - `ns-band` — вызываемая форма и возвращает eager-маску `(:tensor :u8 (B))`; узла графа/`defgraph` для неё в v1 нет, поэтому в трассируемом коде маску собирают арифметикой атомов и `t-gt`/`t-lt`.
 - Нет reader-макросов, property lists, `amb-*`, `defrule`/`query`, `define-compiler-macro` — их место занимают описанные выше аналоги на `:syntax` и макросах.
 
-Источники: `SPEC.md` §§9, 11, `src/ns/CODE.md`, `src/stdlib/CODE.md`, `docs/symbolic-engine.md`, `src/stdlib/{symbolic,neuro}.qlsp`; рабочие примеры — `bench/nsif_eager.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1095 тестов). Релизные итоги — CHANGELOG релиза 0.19.20.
+Источники: `SPEC.md` §§9, 11, `src/ns/CODE.md`, `src/stdlib/CODE.md`, `docs/symbolic-engine.md`, `src/stdlib/{symbolic,neuro}.qlsp`; рабочие примеры — `bench/nsif_eager.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1204 тестов). Релизные итоги — CHANGELOG релиза 0.20.3.

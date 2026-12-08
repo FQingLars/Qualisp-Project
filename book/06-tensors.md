@@ -27,7 +27,7 @@ pub const Tensor = struct {
 (defvar w ((randn :f32 (3 2)) . (:tensor :f32 (_ _))))   ;; ранг и dtype фиксированы, размеры — нет
 ```
 
-Аннотация `defvar` — парная: `(значение . :тип)`, причём значение — само выражение-инициализатор. Позиционная запись (`(defvar a :tensor :f32 (2 2) …)`) в 0.19.20 не принимается.
+Аннотация `defvar` — парная: `(значение . :тип)`, причём значение — само выражение-инициализатор. Позиционная запись (`(defvar a :tensor :f32 (2 2) …)`) в 0.20.3 не принимается.
 
 Eager-тензор живёт в scope-арене, но его буфер берётся из `TensorBufferPool` (`owner = .pool`); `defvar` и `param` копируют значение в долгоживущую память общего аллокатора (`owner = .world`). Тот же пул обслуживает промежуточные тензоры HLO-графа (гл. 7, 10). `requires_grad` ставит `param`; флаг переживает копирование в world.
 
@@ -81,7 +81,7 @@ Eager-тензор живёт в scope-арене, но его буфер бер
 
 `t-slice` принимает только статические смещения и длины; это копия, а не writable view. `t-copy!` копирует в существующий `dst` и сохраняет идентичность `param` (поэтому пригоден для оптимизаторов), но запрещён внутри трассировки. `t-gather`/`t-scatter-add` работают с `:i64`-индексами; повторные индексы в `t-scatter-add` суммируются в порядке индексов. `t-one-hot` возвращает `:f32`, `t-gt`/`t-lt` — маски без градиента.
 
-`t-shape`, `t-column`, `t-rows`, `t-select-rows`, `t-slice` — интроспекция/выборки из `src/checker.zig`; все они возвращают **новые тензоры**. Функций `tensor-shape`, `tensor-dtype`, `tensor->list`, `tensor-item` в текущей реализации нет: dtype известен статически по аннотации, а форму отдаёт `t-shape`.
+`t-shape` возвращает список измерений; `t-column`, `t-rows`, `t-select-rows`, `t-slice` возвращают **новые тензоры**-копии. `reshape`/`transpose` для eager-непрерывного тензора — read-only view (см. §6.4), запись через него запрещена. Функций `tensor-shape`, `tensor-dtype`, `tensor->list`, `tensor-item` в текущей реализации нет: dtype известен статически по аннотации, а форму отдаёт `t-shape`.
 
 ### Контракт индексации `tref`
 
@@ -118,6 +118,26 @@ Eager-тензор живёт в scope-арене, но его буфер бер
 
 `print`/`display` показывают `#<tensor>` — компактно, без содержимого и без dtype. Это не усечение «для вида»: полная форма значения хранится в тензоре, а печать — только краткое диагностическое представление. Для просмотра отдельных значений используйте `tref`.
 
+### Устройства и интроспекция
+
+Тензор может жить на CPU или на внешнем устройстве. CPU — id `0`; активный
+backend регистрируется пакетом (гл. 11). Обычные тензорные операции
+диспетчеризуются по устройству операндов, а не по отдельному API:
+
+```lisp
+(t-device t)          ;; → 0 для CPU, 1 для внешнего backend
+(t-dtype t)           ;; → :F32
+(device-pointer t)    ;; адрес буфера на устройстве (для FFI/ядер)
+(to-device t)         ;; копия на активное устройство
+(to-cpu t)            ;; копия обратно на CPU
+```
+
+Смешивать CPU- и device-тензоры в одной операции нельзя — `DeviceMix`.
+`to-device` без активного backend даёт runtime-ошибку
+`to-device: no device backend is active`; `--backend cpu` явно выбирает CPU.
+Компилированные HLO-страницы исполняются на CPU; device-путь идёт через
+`exec.runDevice` и интерпретируемый backward (гл. 10–11).
+
 ## 6.4 Арифметика и матричные операции
 
 | Qualisp | Что делает | NumPy |
@@ -127,8 +147,8 @@ Eager-тензор живёт в scope-арене, но его буфер бер
 | `(* a b)` | поэлементное умножение | `a * b` |
 | `(/ a b)` | поэлементное деление (не для `:u8`) | `a / b` |
 | `(matmul a b)` | batched-умножение, ранг ≥2 | `a @ b` |
-| `(reshape t (M N))` | изменение формы, глубокая копия | `t.reshape(M, N)` |
-| `(transpose t [perm])` | перестановка осей, по умолчанию обратный порядок; копия | `t.permute(...)` / `t.T` |
+| `(reshape t (M N))` | изменение формы; read-only view для contiguous | `t.reshape(M, N)` |
+| `(transpose t [perm])` | перестановка осей, по умолчанию обратный порядок; read-only view | `t.permute(...)` / `t.T` |
 | `(t-slice t starts lens)` | прямоугольный блок, копия | `t[...]` |
 | `(t-conv2d x w stride pad [dilation [groups]])` | свёртка `[N,C,H,W]` | `F.conv2d` |
 | `(t-max-pool2d x k s [pad])` / `(t-avg-pool2d …)` | пулинг | `F.max_pool2d` |
@@ -160,11 +180,15 @@ Eager-тензор живёт в scope-арене, но его буфер бер
 
 Арность проверяется статически: `(matmul)` даёт `matmul: wrong number of arguments`, `(reshape t 2 2)` — `reshape: wrong number of arguments`; несовпадение известных форм (K в `matmul`, число элементов в `reshape`) — ошибка компиляции. `matmul` требует ранг ≥2 и равные ведущие оси (broadcast партии нет); `transpose` по умолчанию переворачивает порядок осей, явный `'(...)` должен быть перестановкой.
 
-### Writable views нет: reshape/transpose/выборки — копии
+### Read-only views: reshape и transpose
 
-`reshape`, `transpose` и `t-slice` всегда возвращают новый тензор со скопированными данными.
-`reshape` требует совпадения числа элементов; `transpose` принимает необязательную перестановку осей.
-`column`/`rows`/`select-rows` тоже копируют: изменив исходный тензор через `tset!`, вы не измените результат выборки. Единственная запись на месте — `t-copy!` в существующий `dst`; она не создаёт view.
+С 0.20.3 eager-`reshape` и `transpose` для contiguous-тензора возвращают
+**read-only view** над тем же буфером: форма и strides новые, данные общие.
+Писать через view нельзя — `tset!`/`t-copy!` дают `ReadOnlyView`; `clone`,
+`defvar`, промоушен и `to-device` материализуют данные. `t-slice`,
+`t-column`, `t-rows` и `t-select-rows` по-прежнему копируют. HLO,
+device-тензоры и ранг >16 идут плотным путём, а не через view. Единственная
+запись на месте — `t-copy!` в существующий `dst`.
 
 ```lisp
 (defvar a ((tensor ((1.0 2.0) (3.0 4.0))) . (:tensor :f32 (2 2))))
@@ -273,7 +297,9 @@ Eager-тензор живёт в scope-арене, но его буфер бер
 ## 6.8 Производительность: SIMD и ядра
 
 - Поэлементные операции (`+ - * /` на тензорах, `relu/exp/log/tanh/sqrt/sin/cos/atan`) идут через `elementwise`/`map` с AVX2: 8×f32 или 4×f64 за итерацию. Для f32/f64, когда операнды уже имеют форму результата, идёт линейный цикл без `broadcastOffset` и без f64-раундтрипа; общий broadcast-путь остаётся для настоящего вещания.
-- `matmul` — `i-k-j` с `@Vector` (8 f32 / 4 f64): на 128³ время упало с ~237 мс до ~17 мс.
+- `matmul` — `i-k-j` с `@Vector` (8 f32 / 4 f64): на 128³ время упало с ~237 мс до ~17 мс. С 0.20.3 добавлены blocked-варианты обычного и транспонированного matmul, а `matmul_t` в HLO пропускает мёртвый `transpose`.
+- Внимание-путь (MEM4): batched `matmul` ранга ≥3 идёт одной параллельной областью, добавлены транспонированные ядра последних двух осей, векторизованный `softmax`, `matmulRightTransposed`/`matmulLeftTransposed` и fused backward. Attention-шаг: 2.56 → **0.863 мс**; полный шаг после MEM9 — **0.679 мс**.
+- Свёртка (MEM6): backward для stride 1 идёт полной свёрткой с повёрнутым ядром; пулинг получил типизированные ядра. MEM9 пропускает градиенты константных листьев, использует view для `reshape`-градиента, typed fill полных редукций и `memcpy` для `clone`.
 - `tsum`/`tmean` — блочное суммирование 8 f64-полосами (23 → 7 мс на 200×131k), детерминированный порядок сведения (SPEC §8).
 - U8/F16 в `map` остаются на общем пути: там важна точная семантика `Tensor.set` (округление и clamp).
 - `TensorBufferPool` — exact-size free lists по `(len, alignment)`, реализация `std.mem.Allocator`. Буферы переиспользуются, финальный выход копируется в scratch. Пул обслуживает и eager-скретч (`Runtime.tensorAlloc`/`allocTensor`), и intermediate-тензоры HLO-графа; долгоживущие `defvar`/`param` идут мимо пула.
@@ -342,7 +368,7 @@ pub const DType = enum { f16, f32, f64, u8, i64 };
 | Слой | Операции |
 |---|---|
 | Создание | `tensor`, `zeros`, `ones`, `randn`, `rand`, `t-one-hot` |
-| Интроспекция/копия | `t-shape`, `t-column`, `t-rows`, `t-select-rows`, `t-slice`, `reshape`, `transpose`, `t-concat` |
+| Интроспекция/копия | `t-shape`, `t-column`, `t-rows`, `t-select-rows`, `t-slice`, `reshape`, `transpose`, `t-concat`, `t-device`, `t-dtype`, `device-pointer`, `to-device`, `to-cpu` |
 | Индексация | `tref`, `tset!`, `t-gather`, `t-scatter-add`, `t-copy!` |
 | Элемент | n-арные `+ - * /`, унарный `-`, `relu`, `exp`, `log`, `tanh`, `sqrt`, `sin`, `cos`, `atan`, `abs`, `softmax`, `log-softmax`, `t-gt`, `t-lt`, `rand-like` |
 | Термы градиента | `ones-like`, `tmax-mask`, `relu-mask`, `reshape-like` |
@@ -356,7 +382,7 @@ pub const DType = enum { f16, f32, f64, u8, i64 };
 
 - `matmul` требует ранг ≥2 и равные ведущие оси; broadcast партии не поддерживается.
 - `softmax`/`log-softmax` работают по последней оси любого ранга ≥1. `argmax` без оси — только 1-D, `argmax t axis` — только последняя ось. `t-column`/`t-rows`/`t-select-rows` рассчитаны на 2-D. `max` и `argmax` пока не параллелятся.
-- Writable views нет: `reshape`, `transpose`, `t-slice` и все выборки копируют. `t-slice` принимает только статические смещения/длины; `t-copy!` — единственная запись на месте, и она запрещена в трассировке.
+- Writable views нет: `reshape`/`transpose` дают **read-only view** для eager contiguous-тензора, запись через них — `ReadOnlyView`; `t-slice` и выборки копируют. `t-slice` принимает только статические смещения/длины; `t-copy!` — единственная запись на месте, и она запрещена в трассировке.
 - `tensor`-литерал без dtype всегда `:f32`; нужный dtype задаётся фабрикой или `(tensor :i64 ...)`.
 - Mixed dtype в elementwise отвергается; `:u8` — целый, деление и `param` на нём запрещены; `:i64` не дифференцируется и не участвует в `matmul`/`softmax`/осевых редукциях.
 - Нет `tensor-shape`, `tensor-dtype`, `tensor->list`, `tensor-item`, `finite?`, `t+`/`t*`.

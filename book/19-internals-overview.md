@@ -1,6 +1,6 @@
 # Глава 19. Устройство компилятора
 
-Краткая экскурсия во внутренности Qualisp релиза 0.19.20 (реализация на Zig): как исходник превращается в программу, какие подсистемы за этим стоят и как они делят ответственность. Полные решения по языку — в `SPEC.md`, архитектурная сводка и дорожная карта — в `AGENTS.md`, публичные API подсистем — в `src/CODE.md` и `src/*/CODE.md` дерева разработки; контракт LSP — в `docs/lsp.md`, замеры JIT — в `docs/monomorphization.md`.
+Краткая экскурсия во внутренности Qualisp релиза 0.20.3 (реализация на Zig): как исходник превращается в программу, какие подсистемы за этим стоят и как они делят ответственность. Полные решения по языку — в `SPEC.md`, архитектурная сводка и дорожная карта — в `AGENTS.md`, публичные API подсистем — в `src/CODE.md` и `src/*/CODE.md` дерева разработки; контракт LSP — в `docs/lsp.md`, замеры JIT — в `docs/monomorphization.md`.
 
 ## 19.1 Пайплайн
 
@@ -44,6 +44,7 @@ src/
 ├── reader.zig        токены → S-выражения
 ├── printer.zig       Value → читаемый текст; структуры — `#<tag …>`
 ├── program.zig       единый корень top-level форм
+├── device.zig        Backend vtable, Kind/Scope, device-register, to-device/to-cpu
 ├── runtime.zig       глобалы, Func/Env, кадры вызовов, страницы; Error/CallFrame
 ├── form.zig          cons/list, quasiquote
 ├── syntax.zig        :syntax-операции
@@ -56,9 +57,10 @@ src/
 ├── macros.zig        defmacro, expander, gensym
 ├── eval.zig          evalValue: expand→check→emit→run
 ├── jit/              emitter (raw fixnum/flonum-слоты, инлайн-вызовы,
-│                     prim_dispatch), memory (W^X), helpers, cache, stencils, abi
+│                     prim_dispatch), function_registry (REG1), memory (W^X),
+│                     helpers, cache, stencils, abi
 ├── prims/            list, math, string, io, type, error
-├── object.zig        struct/trait логика
+├── object.zig        struct/trait/ADT-логика, match-adt, write-canonical
 ├── tensor/           Tensor + eager-операции, dtype i64, conv/pool,
 │                     параллельные ветки + TensorBufferPool
 ├── kernel_pool.zig   ленивый пул вычислительных ядер; воркеры без Runtime
@@ -73,12 +75,13 @@ src/
 ├── runtime_abi.zig   libqualisp: исполняющий C ABI, search path/lock, Python
 ├── qlsl.zig          .qlsl: stored ZIP, manifest.qlsp, CRC32, поиск, lock
 ├── pack_main.zig     CLI qualisp-pack: pack и lock
-├── stdlib.zig        13 модулей (обычно @embedFile, edge — stdlib.qlsl)
+├── stdlib.zig        18 модулей (обычно @embedFile, edge — stdlib.qlsl)
 ├── stdlib/*.qlsp     core, error, string, collections, test, ml, dl, symbolic,
-│                     argparse, tablet, io, datetime, neuro
+│                     argparse, tablet, io, datetime, neuro, canon, fol, json,
+│                     log, fs
 │                     (+ manifest.qlsp, probe.qlsp, typepairs_probe.qlsp)
-├── tests.zig         регистрация 1095 тестов
-├── *_test.zig        42 файла с тестами
+├── tests.zig         регистрация 1204 тестов
+├── *_test.zig        53 файла с тестами
 └── test_support.zig  общий harness
 tools/qsrd/           Rust-читатель QSRD (inspect/verify/cat/params/symbols/extract)
 tools/qprof/          агрегатор трасс self/inclusive по именам
@@ -89,11 +92,11 @@ editors/vscode/       расширение VSCodium/VS Code (чистый JS), V
 bench/pytorch/        четыре шага обучения Qualisp vs PyTorch CPU
 experiments/          source-to-source полигон (defun*)
 docs/lsp.md           контракт C ABI, фичи LSP, владение буферами
-docs/core-surface.md  снимок 171 примитива по слоям
+docs/core-surface.md  снимок 214 примитивов по слоям
 docs/monomorphization.md  замеры специализации-lite, M3a/M3b/M3c и M4
 ```
 
-Stdlib — Qualisp-код; в обычной сборке вшит через `@embedFile`, в edge-профиле (`-Dembed-stdlib=false`) остаются только `core`+`error`, а 11 модулей читаются из `stdlib.qlsl`. Prelude — `core` **и `error`** (загружаются и импортируются при старте), остальные модули — лениво при первом `import`. `probe.qlsp` и `typepairs_probe.qlsp` — test-only фикстуры, вшиваются только в test-сборки. В каждом подкаталоге `src/X/` лежит `CODE.md` с API и ограничениями подсистемы. LSP и IDE живут в дереве (`src/lsp_abi.zig`, `tools/qualisp-lsp/`, `editors/vscode/`), но их готовые бинарники в релизные ассеты не входят; исполняющий `libqualisp` — отдельная библиотека и попадает в Python-wheel.
+Stdlib — Qualisp-код; в обычной сборке вшит через `@embedFile`, в edge-профиле (`-Dembed-stdlib=false`) остаются только `core`+`error`, а 16 модулей читаются из `stdlib.qlsl`. Prelude — `core` **и `error`** (загружаются и импортируются при старте), остальные модули — лениво при первом `import`. `probe.qlsp` и `typepairs_probe.qlsp` — test-only фикстуры, вшиваются только в test-сборки. В каждом подкаталоге `src/X/` лежит `CODE.md` с API и ограничениями подсистемы. LSP и IDE живут в дереве (`src/lsp_abi.zig`, `tools/qualisp-lsp/`, `editors/vscode/`), но их готовые бинарники в релизные ассеты не входят; исполняющий `libqualisp` — отдельная библиотека и попадает в Python-wheel.
 
 ## 19.3 Reader
 
@@ -200,7 +203,7 @@ Runtime-ошибка: хелпер зовёт `bailAt(@returnAddress(), msg)`, �
 
 ### Модули
 
-Модуль — файл с `(export name …)` в конце; приватные хелперы не экспортируются. `(import m)` открывает все экспорты, `(import-from m (a b))` — только перечисленные, каждое имя проверяется по `module_exports`; повторный импорт идемпотентен, конфликт — `ImportConflict`. Приватные id создаются через `SymbolTable.internPrivate`: имя лежит в `names`, но не в `map`, поэтому `MODULE::NAME` нельзя набрать в исходнике. `Session.expose` алиасит публичное имя на приватное. `load`/`import` обрабатываются только на top-level. `core` и `error` — предустановленный prelude (`Session.loadPrelude` грузит и импортирует оба), остальные 11 модулей грузятся лениво.
+Модуль — файл с `(export name …)` в конце; приватные хелперы не экспортируются. `(import m)` открывает все экспорты, `(import-from m (a b))` — только перечисленные, каждое имя проверяется по `module_exports`; повторный импорт идемпотентен, конфликт — `ImportConflict`. Приватные id создаются через `SymbolTable.internPrivate`: имя лежит в `names`, но не в `map`, поэтому `MODULE::NAME` нельзя набрать в исходнике. `Session.expose` алиасит публичное имя на приватное. `load`/`import` обрабатываются только на top-level. `core` и `error` — предустановленный prelude (`Session.loadPrelude` грузит и импортирует оба), остальные 16 модулей грузятся лениво.
 
 ## 19.7 Тензорная подсистема
 
@@ -224,7 +227,7 @@ pub const Tensor = struct {
 
 `TensorBufferPool` — exact-size free lists по `(len, alignment)`, реализация `std.mem.Allocator`; буферы переиспользуются, финальный выход копируется в scratch. `Graph.peak_bytes` — оценка пика, жёсткий cap не enforced.
 
-Устройства нет: `Owner` — `scratch`/`world`/`pool`, `device` в перечислении отсутствует, все ядра — C-ABI функции на x86-64 с AVX2. DType — `f16/f32/f64/u8/i64`; `i64` хранится точно, без round-trip через f64, и не дифференцируется. Writable views отсутствуют; `reshape`, `transpose`, `t-rows`, `t-select-rows`, `t-column`, `t-slice` копируют, `t-copy!` пишет на месте. `TensorBufferPool` обслуживает eager-скретч и HLO. Печать — `#<tensor dtype (dims)>` без содержимого.
+`Owner` — `scratch`/`world`/`pool`; у тензора есть runtime-поля `device`, `device_ptr`, `device_backend`, `device_scope`. CPU — устройство 0, внешний бэкенд — 1; обычные операции диспетчеризуются по устройству операндов, `to-device`/`to-cpu` переносят явно. Все CPU-ядра — C-ABI функции на x86-64 с AVX2; ROCm-бэкенд живёт отдельным `.qlsl` (`backends/rocm`, gfx906, f32) и исполняет граф через `exec.runDevice`. DType — `f16/f32/f64/u8/i64`; `i64` хранится точно, без round-trip через f64, и не дифференцируется. Eager `reshape`/`transpose` contiguous-тензора — read-only view; запись — `ReadOnlyView`; `t-slice`/`t-rows`/`t-select-rows`/`t-column` копируют, `t-copy!` пишет на месте. `TensorBufferPool` обслуживает eager-скретч и HLO. Печать — `#<tensor dtype (dims)>` без содержимого.
 
 ## 19.8 Autograd
 
@@ -239,7 +242,7 @@ Backward-правила: `add`, `sub`, `mul`, `div` (n-арный: числит�
 **Ограничения.**
 
 - `grad!` работает только с последним запуском графа в текущей top-level форме; не проверяет, что аргумент — именно его выход.
-- Нет `tref`/`tset!`/`pow`/`argmax` в графе; reductions в графе — только float; `defgraph` с `:fixnum` фактически недостижим. `sqrt`/`sin`/`cos`/`atan` в графе доступны.
+- Нет `tref`/`tset!`/`pow` в графе; `argmax_axis`, `one_hot`, `gt`/`lt` — дискретные узлы без градиента; `gather`/`scatter_add` работают с `:i64`-индексами. Reductions в графе — только float; `defgraph` с `:fixnum` фактически недостижим, `:i64` не дифференцируется. `sqrt`/`sin`/`cos`/`atan` в графе доступны.
 - Нет вложенных `defgraph`, рекурсии и data-dependent control flow; нет автоматического fusion/CSE/DCE — fusion только через `defuse`.
 - Параметры, не участвовавшие в последнем запуске, сохраняют старый градиент; `grad-of` никогда не считанного параметра — нули.
 - `clear` имени снимает callable, но граф/JIT-страница живут до teardown.
@@ -248,7 +251,7 @@ Backward-правила: `add`, `sub`, `mul`, `div` (n-арный: числит�
 
 ### Узлы и операции
 
-`Op` из `src/hlo/graph.zig`: `constant, identity, add, sub, mul, div, neg, matmul, reshape, transpose, relu, exp, log, sin, cos, sqrt, atan, tanh, softmax, sum, mean, max, ones_like, tmax_mask, relu_mask, reshape_like, ns_if`. Узлы с арностью > 2 разворачиваются в бинарные. `ns_if` несёт подграфы ветвей (`Graph.subgraphs`, по одному параметру-payload на ветвь). Граф — производный одноразовый артефакт, мастер — S-выражение `defgraph`.
+`Op` из `src/hlo/graph.zig`: `constant, identity, add, sub, mul, div, neg, matmul, matmul_t, reshape, transpose, relu, exp, log, sin, cos, sqrt, atan, tanh, abs, softmax, log_softmax, argmax_axis, one_hot, gt, lt, slice, concat, conv2d, max_pool2d, avg_pool2d, gather, scatter_add, sum, mean, max, ones_like, tmax_mask, relu_mask, reshape_like, ns_if`. Узлы с арностью > 2 разворачиваются в бинарные; `matmul_t` — транспонированный правый операнд без отдельного `transpose`; `slice`/`concat`/`conv2d`/pooling несут параметры в `attrs`. `ns_if` несёт подграфы ветвей (`Graph.subgraphs`, по одному параметру-payload на ветвь). Граф — производный одноразовый артефакт, мастер — S-выражение `defgraph`.
 
 ### Компиляция и пул
 
@@ -335,18 +338,18 @@ total self time: 21248.0 us
 
 ```bash
 zig build          # сборка в zig-out/bin/qualisp
-zig build test     # 1095 тестов
+zig build test     # 1204 тестов
 zig build run      # запуск
 zig fmt src        # форматирование
 bash bench/run.sh  # замеры (эталон — Rust -O3)
 gh workflow run CI # ручной CI: Linux и Windows
 ```
 
-`build.zig` импортирует `build.zig.zon` для `manifest.version` (`0.19.20`, `minimum_zig_version = 0.17.1`); для Windows выставляет `exe.stack_size = 256 * 1024 * 1024`. `zig build test`: **1095 тестов** на Linux и 1095 на Windows (3 POSIX-FFI теста пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы). Состав счётчика: 1094 именных `test "…"` плюс один анонимный блок `test { … }` в `src/tests.zig:1`. Регистрация — `src/tests.zig`, 42 файла `_test.zig`; крупнейшие: `jit_test` (178), `session_test` (97), `checker_test` (88), `ns_test` (65), `ns_expr_test` (59), `ns_lang_test` (53), `stdlib_dl_test` (47), `lexer_test` (43), `printer_test` (36), `reader_test` (34), `types_test` (33), `stdlib_symbolic_test` (29), `stdlib_test` (25), `stdlib_tablet_test` (23), `tensor_broadcast_test` (22), `tensor_axis_test` (22), `unboxed_test` (20), `ns_graph_test` (20), `stdlib_neuro_test` (19), `lsp_abi_test` (16). Сюиты, появившиеся в 0.19.19: `prim_registry_test`, `dispatch_test`, `overload_test`, `tensor_rank_test`, `tensor_conv_test`, `slot_stability_test`, `qlsl_test`, `runtime_abi_test`; в 0.19.20 в `qlsl_test` и `runtime_abi_test` добавлены проверки search path и lock-файла. Системы сюит `deftest`/`run-tests` в реализации нет — тесты плоские. Отдельно 12 Rust-интеграционных тестов LSP и мок-тест расширения `node editors/vscode/test/smoke.js`.
+`build.zig` импортирует `build.zig.zon` для `manifest.version` (`0.20.3`, `minimum_zig_version = 0.17.1`); для Windows выставляет `exe.stack_size = 256 * 1024 * 1024`. `zig build test`: **1204 тестов** на Linux и 1204 на Windows (3 POSIX-FFI теста пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы). Состав счётчика: 1203 именных `test "…"` плюс один анонимный блок `test { … }` в `src/tests.zig:1`. Регистрация — `src/tests.zig`, 53 файла `_test.zig`; крупнейшие: `jit_test` (185), `session_test` (99), `checker_test` (90), `ns_test` (65), `ns_expr_test` (59), `ns_lang_test` (53), `stdlib_dl_test` (47), `lexer_test` (43), `printer_test` (36), `reader_test` (34), `types_test` (33), `stdlib_symbolic_test` (29), `tensor_axis_test` (27), `stdlib_test` (25), `adt_test` (23), `stdlib_tablet_test` (23), `tensor_broadcast_test` (22), `lsp_abi_test` (21), `ns_graph_test` (20), `unboxed_test` (20), `stdlib_neuro_test` (19). Сюиты, появившиеся в 0.19.19: `prim_registry_test`, `dispatch_test`, `overload_test`, `tensor_rank_test`, `tensor_conv_test`, `slot_stability_test`, `qlsl_test`, `runtime_abi_test`; в 0.20.x добавлены `adt_test`, `do_test`, `device_test`, `function_registry_test`, `graph_info_test`, `parallel_test`, `stdlib_canon_fol_test`, `stdlib_engineering_test`; в `qlsl_test` и `runtime_abi_test` есть проверки search path/lock, в `runtime_abi_test` — backend. Системы сюит `deftest`/`run-tests` в реализации нет — тесты плоские. Отдельно 12 Rust-интеграционных тестов LSP и мок-тест расширения `node editors/vscode/test/smoke.js`.
 
-Релизные артефакты — ровно 8 файлов: `qualisp-0.19.20-linux-x86_64`, `qualisp-0.19.20-windows-x86_64.exe`, `qprof-0.19.20-linux-x86_64`, `qprof-0.19.20-windows-x86_64.exe`, `qprof-0.19.20-windows-x86_64.pdb`, `qualisp-0.19.20-py3-none-linux_x86_64.whl`, `qualisp-0.19.20-py3-none-win_amd64.whl`, `SHA256SUMS.txt`; `--version` печатает `qualisp 0.19.20`. `libqualisp` входит в wheel, отдельного ассета нет. LSP-сервер, `libqualisplsp` и VSIX в ассеты не входят — их собирают локально.
+Релизные артефакты — ровно 8 файлов: `qualisp-0.20.3-linux-x86_64`, `qualisp-0.20.3-windows-x86_64.exe`, `qprof-0.20.3-linux-x86_64`, `qprof-0.20.3-windows-x86_64.exe`, `qprof-0.20.3-windows-x86_64.pdb`, `qualisp-0.20.3-py3-none-linux_x86_64.whl`, `qualisp-0.20.3-py3-none-win_amd64.whl`, `SHA256SUMS.txt`; `--version` печатает `qualisp 0.20.3`. `libqualisp` входит в wheel, отдельного ассета нет. LSP-сервер, `libqualisplsp` и VSIX в ассеты не входят — их собирают локально.
 
-Замеры ReleaseFast этапа 0.19.19–0.19.20: raw fixnum-цикл 14.9 → 3.7 нс, flonum-цикл 4.82 нс; global arith 17.6 → 10.4 нс (M3c); fib 42.2 → 25.8 мс и локальный вызов 26.6 → 13.9 нс (M4); параллельный matmul — 15.9 → 7.6 мс (2.10×); свёртка fwd+bwd 163 → 40 мс (4.1×). PyTorch-стенд: mlp 0.495 vs 0.354 мс/шаг, embedding 0.306 vs 0.277, conv 3.222 vs 0.684, attention 1.992 vs 0.409 (см. гл. 8.7).
+Замеры ReleaseFast этапа 0.19.19–0.20.3: raw fixnum-цикл 14.9 → 3.7 нс, flonum-цикл 4.82 нс; global arith 17.6 → 10.4 нс (M3c); fib 42.2 → 25.8 мс и локальный вызов 26.6 → 13.9 нс (M4); параллельный matmul — 15.9 → 7.6 мс (2.10×); свёртка fwd+bwd 163 → 40 мс (4.1×). PyTorch-стенд: mlp 0.495 vs 0.354 мс/шаг, embedding 0.306 vs 0.277, conv 3.222 vs 0.684, attention 1.992 vs 0.409 (см. гл. 8.7).
 
 Платформы: Linux x86-64 — основная; Windows x86-64 (`gnu`/`msvc`) — с SysV-ABI для JIT-кода; отличаются только W^X (`VirtualAlloc`/`VirtualProtect`), файловые хэндлы-токены поверх `std.Io.File` и резерв стека в PE. FFI: POSIX — `dlopen`/`dlsym`, Windows — `LoadLibraryA`/`GetProcAddress` и Win64-трамплин (регистры по позиции аргумента, 32 байта shadow space, стек для позиций ≥ 4).
 
@@ -366,16 +369,16 @@ QSRD — бинарный формат с magic `"QSRD"`, u16 major/minor, та�
 | Reductions | 8 независимых f64-полос, фиксированный порядок сведения |
 | Source map | ~24 байта на форму, `MapEntry{start,end,span}` |
 | DType | `f16`, `f32`, `f64`, `u8`, `i64` |
-| Модули stdlib | 13 (`core` и `error` — prelude; edge — `stdlib.qlsl`; `probe.qlsp`/`typepairs_probe.qlsp` — только в test-сборках) |
-| Тесты | 1095 (`src/tests.zig`, 42 файла `_test.zig`) |
+| Модули stdlib | 18 (`core` и `error` — prelude; edge — `stdlib.qlsl`; `probe.qlsp`/`typepairs_probe.qlsp` — только в test-сборках) |
+| Тесты | 1204 (`src/tests.zig`, 53 файла `_test.zig`) |
 | QSRD | magic `"QSRD"`, u16 major/minor, crc32 на секцию |
 
 ## 19.14 Известные ограничения
 
-- **GPU/Device нет.** Вычисления идут на CPU x86-64 через JIT и AVX2-ядра; других архитектур и бэкендов нет.
+- **CPU по умолчанию, внешний device-бэкенд.** Основной путь — x86-64 JIT + AVX2; в 0.20.x появился `src/device.zig` и ROCm-бэкенд отдельным `.qlsl` (`gfx906`, f32). Компилируемые HLO-страницы остаются CPU; на устройстве граф исполняется через `exec.runDevice` с интерпретируемым backward. CUDA и других бэкендов в поставке нет.
 - Deopt не реализован: страницы не специализированы, helper-путь и есть generic-путь; guard'ы ставят `RuntimeError`, а не перекомпилируют страницу. Специализация-lite измерена и откачена; рабочий выигрыш дают unboxed fixnum/flonum-локальные (M3a/M3b), scalar replacement (M3c) и инлайн-вызов (M4).
 - Общий `:any` запрещён; допустим только `(:tensor DTYPE :any)`. HM-вывод между функциями не делается. Перегрузки есть, но статические: ключ `(имя, арность, типы)`, без динамического диспетча и перегрузки по типу результата.
-- Writable views отсутствуют; `reshape`/`transpose`/`t-rows`/`t-select-rows`/`t-slice` копируют. `t-slice` — только статические смещения/длины.
+- Writable views отсутствуют. Eager `reshape`/`transpose` для contiguous-тензоров возвращают **read-only view** (`View{root,strides,contiguous}`); запись в неё — `ReadOnlyView`; `clone`/`defvar`/promotion/`to-device` материализуют. HLO/device/rank>16 идут dense. `t-slice`/`t-rows`/`t-select-rows`/`t-concat` по-прежнему копируют; `t-slice` — только статические смещения/длины.
 - Autograd: `grad!` привязан к последнему запуску графа в форме; в графе нет `tref`/`tset!`/`pow`/`t-copy!`/`rand-like`; `argmax_axis`/`one_hot`/`gt`/`lt` есть, но дискретны и без градиента; reductions — только float; `i64` не дифференцируется; нет вложенных графов, рекурсии и data-dependent control flow; нет автоматических CSE/DCE/FUSION. `diff` не дифференцирует `relu`/`matmul` — там нужен `(grad term var)`.
 - Параметры, не участвовавшие в запуске, сохраняют старый градиент; `clear` не освобождает граф и JIT-страницу до teardown.
 - Struct-инстансы и `Result` живут до `Runtime.deinit`; ошибки не разматываются через нативный C-стек.
@@ -395,4 +398,4 @@ Stable никогда не ссылается на scratch: запись scratch
 
 ---
 
-Подробности по подсистемам: гл. 6 (тензоры), гл. 7 (autograd), гл. 10 (HLO), гл. 18 (шпаргалка), гл. 20 (JIT copy-and-patch), гл. 21 (образы QSRD). Тесты — 1095 плоских тестов в 42 файлах `_test.zig`, зелёные по `zig build test` на Linux и Windows.
+Подробности по подсистемам: гл. 6 (тензоры), гл. 7 (autograd), гл. 10 (HLO), гл. 18 (шпаргалка), гл. 20 (JIT copy-and-patch), гл. 21 (образы QSRD). Тесты — 1204 плоских тестов в 53 файлах `_test.zig`, зелёные по `zig build test` на Linux и Windows.

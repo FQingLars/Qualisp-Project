@@ -55,7 +55,7 @@ Node { op, inputs: []u32, output: u32, dims: []usize,
 
 - Значения адресуются **id, а не указателями**: `Graph.values[id]` хранит dtype и форму; `dims` — форма выхода; `constant_index` указывает на владельца константы в `Graph.constants`.
 - `attrs` хранит параметры операции, которые не являются формой: перестановку `transpose`, `[axis, keep]` осевой редукции, `starts ++ lens` для `slice`, ось для `concat`, `[stride, pad, dilation, groups]` для `conv2d`, `[kernel, stride, pad]` для pooling; у `gather`/`scatter_add` форма таблицы тоже идёт в `attrs`. Атрибуты дублируются в `Trace.recordAttrs`, живут вместе с графом и освобождаются вместе с ним. Скомпилированные forward/backward читают их по указателю, поэтому граф должен пережить страницу.
-- `Op` из `src/hlo/graph.zig`: `constant`, `identity`, `add`, `sub`, `mul`, `div`, `neg`, `matmul`, `reshape`, `transpose`, `ones_like`, `tmax_mask`, `relu_mask`, `reshape_like`, `relu`, `exp`, `log`, `tanh`, `sin`, `cos`, `sqrt`, `atan`, `softmax`, `log_softmax`, `abs`, `argmax_axis`, `one_hot`, `gt`, `lt`, `slice`, `concat`, `conv2d`, `max_pool2d`, `avg_pool2d`, `gather`, `scatter_add`, `sum`, `mean`, `max`, `ns_if`. Пользовательские n-арные `+ - * /` при компиляции разворачиваются в цепочку бинарных узлов с временными слотами. `sin/cos/sqrt/atan` и `abs` имеют forward- и backward-ядра; маски и `reshape_like` — только forward; `argmax_axis`, `one_hot`, `gt`, `lt` — дискретные узлы без градиента.
+- `Op` из `src/hlo/graph.zig`: `constant`, `identity`, `add`, `sub`, `mul`, `div`, `neg`, `matmul`, `matmul_t`, `reshape`, `transpose`, `ones_like`, `tmax_mask`, `relu_mask`, `reshape_like`, `relu`, `exp`, `log`, `tanh`, `sin`, `cos`, `sqrt`, `atan`, `softmax`, `log_softmax`, `abs`, `argmax_axis`, `one_hot`, `gt`, `lt`, `slice`, `concat`, `conv2d`, `max_pool2d`, `avg_pool2d`, `gather`, `scatter_add`, `sum`, `mean`, `max`, `ns_if`. Пользовательские n-арные `+ - * /` при компиляции разворачиваются в цепочку бинарных узлов с временными слотами. `sin/cos/sqrt/atan` и `abs` имеют forward- и backward-ядра; маски и `reshape_like` — только forward; `argmax_axis`, `one_hot`, `gt`, `lt` — дискретные узлы без градиента.
 - `matmul` ранга ≥2: ведущие оси обоих аргументов должны совпадать, умножение идёт по последним двум; batch-broadcast нет. `sum`/`mean`/`max` без атрибутов — полная редукция, с `[axis, keep]` — редукция одной оси. `gather` индексирует строки `:i64`-тензором, `scatter_add` — его сопряжённый; производная по индексам не берётся.
 - `ns_if` — единственный узел с вложенными графами: `inputs` — `[payload, атомы…, eps]`, `subgraph_index`/`subgraph_count` указывают на `Graph.subgraphs`, `ns_plan` — знаковые деревья из `ns/plan.zig`. Подграф ветви имеет ровно один параметр (payload своих строк). `ns-band` в v1 отдельного узла не имеет.
 
@@ -197,6 +197,8 @@ pub const Tensor = struct {
 
 Значения внутри графа адресуются id, подграфы лежат в `Graph.subgraphs`, константы — в `Graph.constants`. Никакого `graph-data`/`graph-from-data`, ручного изменения узлов из Lisp и проходов `cse`/`dce`/`fusion` над формой в текущем языке нет.
 
+Для инженерной диагностики есть строковые представления: `(graph-info g)` печатает параметры с формами, выход, число узлов, `compiled: yes|no`, `peak-bytes` и уникальные операции; `(graph-json g)` отдаёт ту же информацию как JSON; `(graph-dot g)` — Graphviz-диграф с `pN`/`cN`/`nI`/`out`. Аргумент — callable графа или его имя. Это не редактируемый IR: строки только читают производный граф.
+
 > 🐍 Это не `torch.fx.Graph`, который можно напечатать и пересобрать из Python. Здесь «печатная» форма — само S-выражение `defgraph`: оно мастер, а граф — кэш, который всегда можно получить заново.
 
 ## 10.9 Fusion вместо проходов оптимизации
@@ -256,12 +258,13 @@ Forward выполняется с `frame.retain = 1`: `ql_hlo_release` не ос
 
 | Что | Куда | Почему |
 |---|---|---|
-| `constant`, `identity`, `add`, `sub`, `mul`, `div`, `neg`, `matmul`, `reshape`, `transpose`, `ones_like`, `tmax_mask`, `relu_mask`, `reshape_like`, `relu`, `exp`, `log`, `tanh`, `sin`, `cos`, `sqrt`, `atan`, `softmax`, `log_softmax`, `abs`, `argmax_axis`, `one_hot`, `gt`, `lt`, `slice`, `concat`, `conv2d`, `max_pool2d`, `avg_pool2d`, `gather`, `scatter_add`, `sum`, `mean`, `max` | скомпилированный граф | полный набор `Op`; у `sin/cos/sqrt/atan` и `abs` есть forward и backward; маски и `reshape_like` — forward-only; `argmax_axis`/`one_hot`/`gt`/`lt` — данные без градиента |
+| `constant`, `identity`, `add`, `sub`, `mul`, `div`, `neg`, `matmul`, `matmul_t`, `reshape`, `transpose`, `ones_like`, `tmax_mask`, `relu_mask`, `reshape_like`, `relu`, `exp`, `log`, `tanh`, `sin`, `cos`, `sqrt`, `atan`, `softmax`, `log_softmax`, `abs`, `argmax_axis`, `one_hot`, `gt`, `lt`, `slice`, `concat`, `conv2d`, `max_pool2d`, `avg_pool2d`, `gather`, `scatter_add`, `sum`, `mean`, `max` | скомпилированный граф | полный набор `Op`; у `sin/cos/sqrt/atan` и `abs` есть forward и backward; маски и `reshape_like` — forward-only; `argmax_axis`/`one_hot`/`gt`/`lt` — данные без градиента |
 | `ns_if` | скомпилированный граф + подграфы | kernel `ql_hlo_ns_if`, подграфы компилируются вместе с родителем; `ns-band` в v1 eager-only |
 | parallel-ветки `elementwise`/`map`/`matmul`/`reshape`/`transpose`/`sum`/`mean`/`softmax`/`conv2d`/pooling, NS `router`/`compaction` | `kernel_pool` | непересекающиеся диапазоны, фиксированный порядок сведения, бит-в-битный паритет с serial |
 | `defuse` (eager) | отдельный fused f32-цикл | AVX2, без промежуточных тензоров |
 | `f64`/`f32`/`u8`/`i64` | нативные ядра | SIMD AVX2 для float-ядер, точные целочисленные данные для i64 |
 | `exec.run` (эталонный forward) | тесты | та же семантика, используется как образец для проверки compiled-пути |
+| `exec.runDevice` | внешний backend | те же операции, активации для `grad!`, backward интерпретируется; compiled-страницы CPU |
 | backward при ошибке компиляции | интерпретатор `bwd_ops` | fallback, не отдельный язык |
 
 Понятия отдельной «fallback-программы», режима `HLO-STENCIL-P`, generic-узлов `EXP`/`DIV`/`SUM`/`MAX` и разворачивания `COMPOSITE` в мини-граф в текущей реализации нет: набор операций фиксирован перечнем `Op`, а несовместимые формы просто не попадают в граф на этапе трассировки/типизации.
@@ -282,11 +285,11 @@ Forward выполняется с `frame.retain = 1`: `ql_hlo_release` не ос
 - Нет `tref`/`tset!`/`pow`/`t-copy!`/`rand-like` в графе; reductions в графе — только float (`:u8` и `:i64` нельзя). `argmax_axis`/`one_hot`/`gt`/`lt`/`gather`/`scatter_add` в графе есть, но дискретны и не дифференцируются. Унарные `sin`/`cos`/`sqrt`/`atan`/`abs` в графе есть (forward и backward); их символьные производные живут в слое `symbolic` (гл. 14).
 - Нет вложенных `defgraph`, рекурсии и data-dependent control flow; исключение — `ns_if` с подграфами. `ns-band` в v1 не узел графа.
 - Нет автоматического fusion/CSE/DCE; fusion только через явный `defuse`. Batched `matmul` не делает batch-broadcast: ведущие оси обязаны совпадать.
-- `reshape`/`transpose`/`t-rows`/`t-select-rows`/`t-slice` копируют; writable views отсутствуют. `t-slice` принимает только статические смещения/длины.
+- `reshape`/`transpose` дают read-only view для eager contiguous-тензора; запись — `ReadOnlyView`. `t-slice`/`t-rows`/`t-select-rows` копируют, writable views отсутствуют. `t-slice` принимает только статические смещения/длины.
 - Параметры, не участвовавшие в последнем запуске, сохраняют старый градиент; `grad-of` никогда не считанного параметра — нули той же формы/dtype.
 - `clear` имени снимает callable, но граф и его JIT-страница живут до teardown.
-- Компиляция — только x86-64; других бэкендов и Device-исполнения нет (см. гл. 11).
+- Компиляция — только x86-64. Внешний backend исполняет граф через `exec.runDevice` (интерпретируемый forward/backward), но скомпилированные страницы остаются CPU (см. гл. 11).
 - Параллелятся только перечисленные выше ядра; `max` и `argmax` остаются последовательными, а воркеры `kernel_pool` не имеют `Runtime`.
 - Нет настраиваемого бюджета памяти графа: `peak_bytes` — только оценка; пул возвращает блоки ОС только при `clear`/teardown.
 
-Источники: `src/hlo/CODE.md`, `src/hlo/{graph,exec,compile,fused,backward,ns_bwd}.zig`, `src/tensor/CODE.md`, `src/kernel_pool.zig`, `src/ns/CODE.md`, `SPEC.md` §§8, 9; рабочие примеры — `examples/xor.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1095 тестов). Релизные итоги — CHANGELOG релиза 0.19.20.
+Источники: `src/hlo/CODE.md`, `src/hlo/{graph,exec,compile,fused,backward,ns_bwd}.zig`, `src/tensor/CODE.md`, `src/kernel_pool.zig`, `src/ns/CODE.md`, `SPEC.md` §§8, 9; рабочие примеры — `examples/xor.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1204 тестов). Релизные итоги — CHANGELOG релиза 0.20.3.

@@ -1,6 +1,6 @@
 # Глава 15. Стандартная библиотека
 
-Стандартная библиотека Qualisp 0.19.20 — это **13 модулей**, написанных на самом Qualisp. В обычной сборке они вшиты в бинарник через `@embedFile` (`src/stdlib.zig`); edge-профиль `-Dembed-stdlib=false` оставляет в бинаре только bootstrap `core`+`error`, а остальные 11 модулей читает из `stdlib.qlsl`. Бинарные ассеты 0.19.20 собраны именно в edge-профиле, поэтому для них нужен пакет из wheel (гл. 2.1). Никакой внешней среды с `pip`-пакетами: всё, что нужно программе, лежит в исполняемом файле или рядом в `.qlsl`; каталоги поиска задаются `--path`/`QUALISP_PATH`, а `qualisp.lock` фиксирует SHA-256 и версии пакетов. `core` и `error` грузятся при старте как **prelude**, остальные модули подключаются **лениво** при первом `import`; повторный импорт идемпотентен. Порядок `base_modules` фиксирован: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro` (`src/stdlib.zig`). `Session.loadPrelude` грузит и импортирует ровно `core` и `error` (`src/session.zig`).
+Стандартная библиотека Qualisp 0.20.3 — это **18 модулей**, написанных на самом Qualisp. В обычной сборке они вшиты в бинарник через `@embedFile` (`src/stdlib.zig`); edge-профиль `-Dembed-stdlib=false` оставляет в бинаре только bootstrap `core`+`error`, а остальные 16 модулей читает из `stdlib.qlsl`. Бинарные ассеты 0.20.3 собраны именно в edge-профиле, поэтому для них нужен пакет из wheel (гл. 2.1). Никакой внешней среды с `pip`-пакетами: всё, что нужно программе, лежит в исполняемом файле или рядом в `.qlsl`; каталоги поиска задаются `--path`/`QUALISP_PATH`, а `qualisp.lock` фиксирует SHA-256 и версии пакетов. `core` и `error` грузятся при старте как **prelude**, остальные модули подключаются **лениво** при первом `import`; повторный импорт идемпотентен. Порядок `base_modules` фиксирован: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro`, `canon`, `fol`, `json`, `log`, `fs` (`src/stdlib.zig`). `Session.loadPrelude` грузит и импортирует ровно `core` и `error` (`src/session.zig`).
 
 | Модуль | Файл | Экспорты | Содержание | Python-аналог |
 |---|---|---|---|---|
@@ -8,7 +8,7 @@
 | `error` | `src/stdlib/error.qlsp` | 17 | prelude: `error` / `call-frame`, категории, конструкторы и аксессоры | `Exception` + `traceback` |
 | `string` | `src/stdlib/string.qlsp` | 11 | строки: поиск, паддинг, разбиение на строки/слова, приведение к fixnum | `str` |
 | `collections` | `src/stdlib/collections.qlsp` | 14 | свёртки, поиск, срезы по предикату, `unique`, `zip-with` | `functools` + `itertools` |
-| `test` | `src/stdlib/test.qlsp` | 2 | `assert-fixnum`, `assert-string` — аварийные утверждения | `assert` / `pytest` |
+| `test` | `src/stdlib/test.qlsp` | 6 | `assert-fixnum`, `assert-string`, `assert-bool`, `assert-flonum`, `assert-equal`, `assert-throws` | `assert` / `pytest` |
 | `io` | `src/stdlib/io.qlsp` | 4 | файлы, построчное чтение, потоковые хэндлы, макрос `with-file` | `open`, `pathlib` |
 | `ml` | `src/stdlib/ml.qlsp` | 13 | метрики, разбиение выборки, масштабирование, `t-mse` | `sklearn.metrics` + `sklearn.preprocessing` |
 | `dl` | `src/stdlib/dl.qlsp` | 36 | слои, потери, метрики, init, dropout, conv/pool, attention, embedding, SGD/Adam/momentum | `torch.nn` + `torch.optim` |
@@ -17,10 +17,15 @@
 | `tablet` | `src/stdlib/tablet.qlsp` | 2 | числовая таблица: `defstruct` + `deftrait`/`impl`, методы на `:f32` | `pandas.DataFrame` |
 | `datetime` | `src/stdlib/datetime.qlsp` | 14 | UTC-календарь, epoch, ISO-8601, таймеры | `datetime` (UTC-часть) |
 | `neuro` | `src/stdlib/neuro.qlsp` | 3 | мост символьный терм → тензорный код: `term`, `term->code`, `term-problem` | (нет прямого аналога) |
+| `canon` | `src/stdlib/canon.qlsp` | 2 | каноническое представление и SHA-256-дайджест значения | `hashlib` + стабильный `repr` |
+| `fol` | `src/stdlib/fol.qlsp` | 38 | термы и формулы логики первого порядка, свободные переменные, capture-avoiding `subst` | (нет прямого аналога) |
+| `json` | `src/stdlib/json.qlsp` | 2 | `json-decode`/`json-encode` поверх `:syntax` | `json` |
+| `log` | `src/stdlib/log.qlsp` | 7 | уровни debug/info/warn/error, вывод в stderr | `logging` |
+| `fs` | `src/stdlib/fs.qlsp` | 11 | пути, переменные окружения, каталоги, файловые операции | `pathlib` + `os` + `shutil` |
 
-Есть ещё **`src/stdlib/probe.qlsp`** и **`src/stdlib/typepairs_probe.qlsp`** — test-only фикстуры: они вшиваются только в test-сборки (`builtin.is_test`) и **не являются модулями для пользователя**. Модулей ровно тринадцать.
+Есть ещё **`src/stdlib/probe.qlsp`** и **`src/stdlib/typepairs_probe.qlsp`** — test-only фикстуры: они вшиваются только в test-сборки (`builtin.is_test`) и **не являются модулями для пользователя**. Модулей ровно восемнадцать.
 
-> 🐍 «13 модулей в одном бинарнике» — это монолитный Docker-образ с предустановленными `numpy/torch/sklearn/pandas/sympy`, только без GIL, без 4 ГБ зависимостей и без `pip install`. Edge-профиль — тот же образ, но stdlib вынесена в отдельный `.qlsl`-архив.
+> 🐍 «18 модулей в одном бинарнике» — это монолитный Docker-образ с предустановленными `numpy/torch/sklearn/pandas/sympy`, только без GIL, без 4 ГБ зависимостей и без `pip install`. Edge-профиль — тот же образ, но stdlib вынесена в отдельный `.qlsl`-архив.
 
 Модули `audio`, `async`, `ns`, `pkg` и менеджер `qvalent` в исходниках отсутствуют. Пакетного реестра тоже нет, но есть формат `.qlsl` и упаковщик `qualisp-pack` (`zig build pack`): `stdlib.qlsl` собирается из `src/stdlib/manifest.qlsp`; `import` ищет модуль сначала среди встроенных, затем в подключённых пакетах (`--package`, `--path`, `QUALISP_PATH`). Для воспроизводимого окружения `qualisp-pack lock` пишет `qualisp.lock`, а `--lock`/`QUALISP_LOCK` проверяют хэши, имена и версии до применения. LSP (`libqualisplsp`, Rust-сервер `qualisp-lsp`, расширение для VSCodium) есть **в исходниках**, но его бинарник и VSIX в релизные ассеты не входят (гл. 16.7). Вместо тестового фреймворка `deftest`/`run-tests` есть только `assert-*`, падающие через `throw`; прогон — внешний (`zig build test`).
 
@@ -126,7 +131,7 @@
   (if (null line) nil (funcall f (or-else line ""))))
 ```
 
-CSV, regex и аудио в stdlib 0.19.20 **не входят**: для разбора строк используйте `string-split`/`substr`, для данных — `tablet`. Дата и время теперь есть — это модуль `datetime` (§15.18). Вызов `with-file` не менялся: `defmacro` — единственное место, где параметры по-прежнему записываются позиционно (гл. 12).
+CSV, regex и аудио в stdlib 0.20.3 **не входят**: для разбора строк используйте `string-split`/`substr`, для данных — `tablet`. Дата и время теперь есть — это модуль `datetime` (§15.18). Вызов `with-file` не менялся: `defmacro` — единственное место, где параметры по-прежнему записываются позиционно (гл. 12).
 
 > 🐍 `with-file` ≈ `with open(path, mode) as f:`, только это макрос, раскрывающийся в `let` + `catch-error`, а не контекстный менеджер рантайма.
 
@@ -164,21 +169,25 @@ CSV, regex и аудио в stdlib 0.19.20 **не входят**: для раз�
 
 ## 15.5 test — утверждения
 
-Модуль `test` — это не фреймворк с реестром тестов, а два аварийных утверждения:
+Модуль `test` — это не фреймворк с реестром тестов, а шесть аварийных утверждений:
 
 ```lisp
 (import test)
 
-(assert-fixnum (+ 2 2) 4)        ; → t
-(assert-string (string-upcase "a") "A")  ; → t
-(assert-fixnum 1 2)               ; → throw "assert-fixnum: expected 2, got 1"
+(assert-fixnum (+ 2 2) 4)                 ; → t
+(assert-string (string-upcase "a") "A")   ; → t
+(assert-bool (null? nil) t)               ; → t
+(assert-flonum 0.1 0.1000001 0.001)       ; → t, допуск
+(assert-equal (list 1 2) (list 1 2))      ; → t
+(assert-throws (lambda () (throw "boom"))) ; → t
+(assert-fixnum 1 2)                       ; → throw "assert-fixnum: expected 2, got 1"
 ```
 
-Упавший `assert` **прерывает прогон** через `throw` — возврат `nil` ничего не защитил бы. Сообщение содержит и ожидаемое, и фактическое значение, потому что бэктрейс знает только место вызова.
+`assert-flonum` сравнивает с допуском, `assert-equal` — структурно через `equal`, `assert-throws` требует, чтобы вызов бросил. Упавший `assert` **прерывает прогон** через `throw` — возврат `nil` ничего не защитил бы. Сообщение содержит и ожидаемое, и фактическое значение, потому что бэктрейс знает только место вызова.
 
-> 🐍 `assert-fixnum` ≈ `assert a == b, f"expected {b}, got {a}"`; `run-tests`/`pytest` в релизе нет, прогон тестов — внешний (`zig build test`).
+> 🐍 `assert-fixnum` ≈ `assert a == b, f"expected {b}, got {a}"`; `assert-throws` ≈ `pytest.raises`. `run-tests`/`pytest` в релизе нет, прогон тестов — внешний (`zig build test`).
 
-В 0.19.20 тесты есть **на каждую экспортируемую функцию** `tablet`, `ml`, `dl`, `symbolic`, `neuro`, `argparse`, `io`, `string`, `collections`. Всего `zig build test` прогоняет **1095 тестов** (1094 именных `test "…"` плюс один анонимный блок в `src/tests.zig`) на Linux и Windows.
+В 0.20.3 тесты есть **на каждую экспортируемую функцию** `tablet`, `ml`, `dl`, `symbolic`, `neuro`, `argparse`, `io`, `string`, `collections`. Всего `zig build test` прогоняет **1204 тестов** (1203 именных `test "…"` плюс один анонимный блок в `src/tests.zig`) на Linux и Windows.
 
 ## 15.6 ml — метрики и подготовка данных
 
@@ -244,7 +253,7 @@ CSV, regex и аудио в stdlib 0.19.20 **не входят**: для раз�
 (print (adam-steps st))                       ; → 1
 ```
 
-Пример проверен бинарём 0.19.20. Обратите внимание на формы: `linear-forward` считает `xW + b`, поэтому веса `w` имеют форму `(2 2)` при входе `(1 2)`, а градиент для `adam-step` должен совпадать с формой весов.
+Пример проверен бинарём 0.20.3. Обратите внимание на формы: `linear-forward` считает `xW + b`, поэтому веса `w` имеют форму `(2 2)` при входе `(1 2)`, а градиент для `adam-step` должен совпадать с формой весов.
 
 В autograd-цикле можно обновлять веса **на месте** `tset!` по `(grad-of w)`, `sgd-update!` или `adam-update!`; чистый `adam-step` возвращает новое состояние с wildcard-формой `(_ _)`, поэтому его результат не присваивается переменной с конкретной формой `(2 1)` (см. гл. 17). `adam-update!` копирует моменты `m`/`v` в уже существующие stable-буферы через `t-copy!`, а не перепривязывает слоты к scratch. Имя `mse` уже занято модулем `ml`, поэтому тензорная потеря называется `mse-loss` — два экспорта с одним именем из разных модулей дали бы `ImportConflict`.
 
@@ -463,8 +472,8 @@ CSV, regex и аудио в stdlib 0.19.20 **не входят**: для раз�
 - каталог `--path` сканируется лексикографически; `QUALISP_PATH` разделяется разделителем путей ОС;
 - `qualisp.lock` (флаг `--lock`, env `QUALISP_LOCK`, автопоиск рядом со скриптом) проверяет SHA-256, имя и версию всех пакетов до применения; при активном lock поисковые пути и соседний edge-`stdlib.qlsl` не используются;
 - `core` и `error` — предустановленный prelude, остальные требуют явного импорта;
-- в edge-сборке (`-Dembed-stdlib=false`) встроены только `core`+`error`; остальные 11 модулей ищутся в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в пакете, переданном `--package`;
-- явного `MODULE`-заголовка с описью зависимостей в 0.19.20 нет — зависимости модуля определяются его телом;
+- в edge-сборке (`-Dembed-stdlib=false`) встроены только `core`+`error`; остальные 16 модулей ищутся в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в пакете, переданном `--package`;
+- явного `MODULE`-заголовка с описью зависимостей в 0.20.3 нет — зависимости модуля определяются его телом;
 - `macroexpand-all` раскрывает рекурсивно, не заходя в `quote`.
 
 CLI раннера: `qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--path <dir>] [--lock <file>] [--no-lock] [script.qlsp [args…]]`; `--package` и `--path` можно повторять. Флаги интерпретатора разбираются только до имени скрипта, всё после — program args (`command-line-args`). Файловый раннер не печатает результат последней формы — только явный `print`.
@@ -479,7 +488,7 @@ CLI раннера: `qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--pat
 | `error` | `error`/`call-frame`, категории, `result-error`, `format-error`, prelude | `Exception` + `traceback` |
 | `string` | поиск, паддинг, строки/слова, `string-to-fixnum` | `str` |
 | `collections` | `sum`, `find`, `position`, `take/drop-while`, `zip-with`, `unique` | `functools` + `itertools` |
-| `test` | `assert-fixnum`, `assert-string` | `assert` |
+| `test` | `assert-fixnum`, `assert-string`, `assert-bool`, `assert-flonum`, `assert-equal`, `assert-throws` | `assert` |
 | `io` | файлы, `read-lines`, `with-file`, `each-line` | `open` + контекстный менеджер |
 | `ml` | метрики, split, масштабирование, `t-mse` | `sklearn.metrics` / `preprocessing` |
 | `dl` | слои, LayerNorm/attention/embedding, conv/pool, dropout, потери, init, SGD/Adam/momentum | `torch.nn` / `torch.optim` |
@@ -488,8 +497,13 @@ CLI раннера: `qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--pat
 | `tablet` | числовая таблица `:f32`, методы через `deftrait` | `pandas.DataFrame` |
 | `datetime` | UTC, epoch, ISO-8601, таймеры | `datetime` (UTC-часть) |
 | `neuro` | символьный терм → тензорный код, `term-problem` | `sympy.lambdify` |
+| `canon` | `canonical`, `digest` — стабильное представление и SHA-256 | `hashlib` |
+| `fol` | конструкторы FOL, свободные переменные, подстановка | (нет прямого аналога) |
+| `json` | `json-decode`/`json-encode` поверх `:syntax` | `json` |
+| `log` | уровни и вывод в stderr | `logging` |
+| `fs` | пути, окружение, каталоги, файловые операции | `pathlib` + `os` |
 
-Итого 13. `probe.qlsp` и `typepairs_probe.qlsp` — test-only фикстуры, не модули.
+Итого 18. `probe.qlsp` и `typepairs_probe.qlsp` — test-only фикстуры, не модули.
 
 ## 15.16 collections — свёртки и поиск по спискам
 
@@ -567,7 +581,7 @@ lena
 
 ## 15.18 datetime — UTC, ISO-8601 и таймеры
 
-`datetime` — один из 13 встроенных модулей. Он грузится лениво: `(import datetime)`, как и у остальных модулей, кроме prelude `core`/`error`. Время берётся из примитивов поверх `std.Io.Clock`, одинаково на Linux и Windows: `(now)` и `(now-ms)` — epoch UTC в секундах/мс (`:fixnum`), `(monotonic-ns)` — монотонные часы для интервалов, `(sleep-ms n)` — пауза (`:fixnum → :nil`).
+`datetime` — один из 18 встроенных модулей. Он грузится лениво: `(import datetime)`, как и у остальных модулей, кроме prelude `core`/`error`. Время берётся из примитивов поверх `std.Io.Clock`, одинаково на Linux и Windows: `(now)` и `(now-ms)` — epoch UTC в секундах/мс (`:fixnum`), `(monotonic-ns)` — монотонные часы для интервалов, `(sleep-ms n)` — пауза (`:fixnum → :nil`).
 
 ```lisp
 (import datetime)
@@ -601,3 +615,87 @@ lena
 Локальное время и таймзоны в v1 не входят: все функции работают в UTC. В `src/stdlib_datetime_test.zig` шесть именных тестов: epoch zero, leap years, ISO roundtrip, ISO errors, time splits and timers, primitives typed.
 
 > 🐍 `epoch->utc`/`utc->epoch` ≈ `datetime.datetime.utcfromtimestamp` и `.timestamp()`, `iso-utc` ≈ `.strftime("%Y-%m-%dT%H:%M:%SZ")`, а `timer-elapsed-ms` ≈ `time.monotonic()` с разницей в миллисекундах; таймзоны и `localtime()` пока не поддерживаются.
+
+## 15.19 canon — канонический вид и digest
+
+`canon` — два экспорта:
+
+```lisp
+(import canon)
+
+(canonical value)  ; → :string, стабильное каноническое представление
+(digest value)     ; → :string, SHA-256 от canonical, lowercase hex
+```
+
+`canonical` вызывает примитив `write-canonical`. Для ADT это `(TYPE CTOR field...)`, для модульного типа — `((MODULE TYPE) CTOR ...)`. Представление не зависит от адресов и порядка хеш-таблиц, поэтому `digest` годится как content-addressed ключ. `write-canonical` отвергает mutable-структуры, функции, тензоры, future, result и указатели; для них канонического представления нет. Обычный `write-to-string` при этом остаётся отладочным и печатает ADT как `#<%ADT::...>`.
+
+> 🐍 `canonical` — это не `repr`: цель не показать объект, а получить одинаковую строку для структурно равных значений. `digest` ≈ `hashlib.sha256(repr(x).encode()).hexdigest()`, только `repr` здесь детерминированный.
+
+## 15.20 fol — логика первого порядка
+
+`fol` строит термы и формулы как обычные S-выражения с тегами `:syntax`. Конструкторы: `fol-sort-bool`, `fol-sort-num`, `fol-sort-name`, `fol-sort-arrow`, `fol-var`, `fol-const`, `fol-app`, `fol-atom`, `fol-not`, `fol-and`, `fol-or`, `fol-implies`, `fol-forall`, `fol-exists`. Предикаты и аксессоры (`fol-var?`, `fol-app-fn`, `fol-quant-body`, …) разбирают эти теги.
+
+```lisp
+(import fol)
+
+(fol-forall 'x (fol-sort-num)
+  (fol-implies (fol-atom 'positive (list (fol-var 'x)))
+               (fol-atom 'nonnegative (list (fol-var 'x)))))
+```
+
+`fol-free` возвращает свободные переменные, `fol-subst` делает capture-avoiding-подстановку и переименовывает связанные переменные через `gensym`. Это представление и нормализация, а не решатель: доказательств, унификации и SMT-интеграции в модуле нет.
+
+> 🐍 Похоже на `sympy.logic` только по идее: здесь нет автоматического вывода, зато формула остаётся данными, которые можно печатать, хешировать и сравнивать.
+
+## 15.21 json — JSON поверх `:syntax`
+
+`json` — два экспорта: `json-decode` и `json-encode`.
+
+```lisp
+(import json)
+
+(json-decode "{\"a\":[1,true,null]}")
+; → (:OBJECT ("a" . (1 t :NULL)))
+
+(json-encode '(:OBJECT ("a" . (1 t :NULL))))
+; → "{\"a\":[1,true,null]}"
+```
+
+Отображение: `null` → `:NULL`, `true` → `t`, `false` → `nil`, массивы → списки, объекты → `(:OBJECT (key . value) ...)`. Пустой массив — `(:ARRAY)`, пустой объект — `(:OBJECT)`. Ошибка разбора бросает исключение с текстом парсера; схемы и автоматического приведения к структурам нет.
+
+> 🐍 `json-decode` ≈ `json.loads`, но результат — S-выражение, а не `dict`; `json-encode` принимает те же теги, поэтому round-trip предсказуем.
+
+## 15.22 log — уровни и stderr
+
+`log` задаёт уровень через `*log-level*` (0..3, по умолчанию 1) и функции `log-debug`, `log-info`, `log-warn`, `log-error`. `set-log-level!` меняет уровень, `log-enabled?` проверяет, пройдёт ли сообщение. Формат строки — `TIMESTAMP LEVEL message`, вывод в stderr.
+
+```lisp
+(import log)
+
+(set-log-level! 2)
+(log-info "это не напечатается")
+(log-warn "а это — да")
+```
+
+Уровни: 0 DEBUG, 1 INFO, 2 WARN, 3 ERROR. Это не замена структурированному логированию: полей, JSON-формата и обработчиков нет.
+
+> 🐍 `log` ≈ минимальный `logging` с одним StreamHandler в stderr; `set-log-level!` ≈ `logging.getLogger().setLevel(...)`.
+
+## 15.23 fs — пути, окружение и файлы
+
+`fs` — 11 экспортов: `path-join`, `path-dirname`, `path-basename`, `path-extension`, `path-without-extension`, `get-env`, `dir-list`, `create-dir`, `delete-path`, `move-path`, `size-of`.
+
+```lisp
+(import fs)
+
+(path-join "a" "b")        ; → "a/b"
+(path-extension "x.tar.gz") ; → ".gz"
+(path-without-extension "x.tar.gz") ; → "x.tar"
+(get-env "HOME")           ; → (:option :string)
+(dir-list ".")             ; → (:option (:list :string))
+(size-of "README.md")      ; → (:option :fixnum)
+```
+
+`create-dir`, `delete-path` и `move-path` возвращают `:bool`; `get-env`, `dir-list` и `size-of` — `:option`, потому что отсутствие значения или файла не является ошибкой. Под капотом — примитивы `getenv`, `list-dir`, `make-dir`, `remove-path`, `rename-path`, `file-size`; для вывода в stderr есть `eprint`.
+
+> 🐍 `fs` ≈ `pathlib` + `os.environ` + `shutil`, но без рекурсивного обхода, glob и временных файлов. Ошибки платформы возвращаются как `nil`/`:option`, а не бросаются автоматически.

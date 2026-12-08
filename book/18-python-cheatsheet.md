@@ -1,6 +1,6 @@
 # Глава 18. Шпаргалка: Qualisp ↔ Python
 
-Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.19.20 (реализация на Zig). Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
+Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.20.3 (реализация на Zig). Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
 
 ## 18.0 Гомоиконность
 
@@ -156,7 +156,7 @@ DO даёт точные диагностики: `defun expects parameters, a re
 
 ### Выборки и копии
 
-Выборки всегда материализуются: `reshape`, `transpose`, `t-rows`, `t-select-rows`, `t-column`, `t-slice` возвращают **новый** тензор, алиасов над буфером и записи через них нет. `t-slice` принимает только статические смещения/длины (не произвольные runtime-срезы). Изменить элемент можно через `tset!` на исходном тензоре, а скопировать блок целиком — через `t-copy!`.
+`reshape`/`transpose` для eager-непрерывного тензора возвращают **read-only view**; запись через него — `ReadOnlyView`, а `clone`/`defvar`/`to-device` материализуют буфер. `t-rows`, `t-select-rows`, `t-column`, `t-slice` возвращают **новую** копию, алиасов и записи через них нет. `t-slice` принимает только статические смещения/длины (не произвольные runtime-срезы). Изменить элемент можно через `tset!` на исходном тензоре, а скопировать блок целиком — через `t-copy!`.
 
 ```lisp
 (defvar m ((tensor ((1.0 2.0) (3.0 4.0))) . (:tensor :f32 (2 2))))
@@ -360,7 +360,7 @@ QSRD v1/Q2 — бинарный формат с magic `"QSRD"`, u16 major/minor,
 (load-weights "w.qsrd")   ;; → (7 8)
 ```
 
-> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API в 0.19.20 нет: рабочий путь — `save-image`/`save-weights`.
+> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API в 0.20.3 нет: рабочий путь — `save-image`/`save-weights`.
 
 ## 18.8.2 Аргументы командной строки: `argparse`
 
@@ -401,7 +401,7 @@ JIT использует **unboxed fixnum-локальные** (M3a): слоты
 (sum 10)   ;; 45
 ```
 
-Релиз проверяется `zig build test`: **1095 тестов** на Linux и 1095 на Windows (1094 именных `test "…"` плюс один анонимный блок в `src/tests.zig`).
+Релиз проверяется `zig build test`: **1204 тестов** на Linux и 1204 на Windows (1203 именных `test "…"` плюс один анонимный блок в `src/tests.zig`).
 
 `--trace` пишет Chrome Trace JSON: события `B`/`E`, микросекунды, `pid=1,tid=1`; инструментированы границы вызовов функций, запуск HLO-графа и фаза `ns-if`. Компиляция JIT-страницы входит в inclusive-время первого вызова. Трасса пишется и при ошибке.
 
@@ -459,7 +459,7 @@ LSP-инструмент поставляется **в исходниках, н�
 
 Тензорные ядра параллелятся независимо от `future`: `src/kernel_pool.zig` — отдельный пул вычислительных потоков, лениво создаваемый на первом достаточно большом вызове (`max(1, min(cpu-1, 8))` воркеров). Параллельны `elementwise`/`map` (порог ~256K), `matmul` по строкам, `reshape`/`transpose`, `tsum`/`tmean` с фиксированным порядком сведения (побайтовый паритет с последовательным вариантом), а в NS — `fillBand`, выбор ветки, `countingSort`, `gatherRows`/`scatterRows`. У воркеров нет `Runtime`: буферы выделяет вызывающий, общие `frame.pool`, `grads[]`, `rt.trace` остаются на одном потоке; вложенный параллелизм на воркерах отключён. `QUALISP_SERIAL=1` отключает пул полностью. Замер ReleaseFast, 16 ядер: matmul 15.9 → 7.6 мс (2.10×).
 
-> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` в 0.19.20 нет.
+> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` в 0.20.3 нет.
 
 ## 18.12 Ошибки
 
@@ -491,3 +491,27 @@ LSP-инструмент поставляется **в исходниках, н�
 ```
 
 > 🐍 `try`, `ok?`, `err?`, `ok`, `err` как функции отсутствуют; `error-message`, `error-kind`, `result-error` и `format-error` — рабочие функции (модуль `error` в prelude). Глобальной функции `traceback` нет: аксессор — `error-traceback`.
+
+## 18.13 Новое в 0.20.x: ADT, do-формы и инженерия
+
+| Qualisp | Python | Комментарий |
+|---|---|---|
+| `(defadt expr (lit ((value . :fixnum))) …)` | `Union[Lit, Add]` | сумма типов, конструкторы скрыты за `%adt::…` |
+| `(match-adt v ((lit n) n) (else 0))` | `match v:` | вложенные паттерны, `_`, `else`, проверка полноты |
+| `(let* ((a 2) (b (+ a 3))) (* a b))` | последовательные `a = 2; b = a + 3` | каждое следующее связывание видит предыдущее |
+| `(option-do ((a expr)) …)` | `a = expr; if a is None: return None` | ранний выход на `nil` |
+| `(result-do ((a expr)) …)` | `try/except` с ранним возвратом | ранний выход на ошибке |
+| `(canonical v)` / `(digest v)` | стабильный `repr` / `hashlib.sha256` | `canon`; ADT и модульные типы |
+| `(sha256 s)` | `hashlib.sha256(s.encode()).hexdigest()` | lowercase hex |
+| `(json-decode s)` / `(json-encode v)` | `json.loads` / `json.dumps` | JSON поверх `:syntax` |
+| `(path-join a b)` / `(get-env "HOME")` | `pathlib.Path` / `os.environ` | модуль `fs` |
+| `(log-warn "…")` | `logging.warning` | stderr, уровень `*log-level*` |
+| `(graph-info g)` / `(graph-json g)` / `(graph-dot g)` | `torchviz`/`model.summary()` | параметры, формы, `peak-bytes`, `compiled` |
+| `(to-device t)` / `(to-cpu t)` | `t.to("cuda")` / `t.cpu()` | внешний бэкенд, CPU id 0 |
+| `(t-device t)` / `(t-dtype t)` | `t.device` / `t.dtype` | интроспекция |
+| `(ptr-alloc n)` / `(ptr-load-i32 p)` | `ctypes`/`malloc` | явная память, `ptr-free` обязателен |
+| `(assert-throws thunk)` | `pytest.raises` | модуль `test` |
+
+ADT неизменяемы и сравниваются структурно через `equal`; mutable `defstruct` по-прежнему сравнивается по идентичности. `:sealed` в 0.20.3 сохраняется, но межмодульно не проверяется. `json` не строит структуры автоматически, а `fs` не делает рекурсивный обход и glob.
+
+> 🐍 Это не «Python-слой»: все конструкции остаются S-выражениями и проверяются статически. Таблица — только соответствия для перехода; `match-adt` строже `match`, потому что компилятор проверяет полноту и достижимость веток.
