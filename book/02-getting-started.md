@@ -4,11 +4,11 @@
 
 ### Готовый бинарник (Linux)
 
-Релиз v0.20.3 публикует ассеты на странице релиза; нужно скачать `qualisp`, при необходимости `qprof` и файл контрольных сумм:
+Релиз v0.20.4 публикует ассеты на странице релиза; нужно скачать `qualisp`, при необходимости `qprof` и файл контрольных сумм:
 
 ```bash
-curl -L https://github.com/FQingLars/Qualisp-Project/releases/download/v0.20.3/qualisp-0.20.3-linux-x86_64 -o qualisp
-curl -L https://github.com/FQingLars/Qualisp-Project/releases/download/v0.20.3/SHA256SUMS.txt -o SHA256SUMS.txt
+curl -L https://github.com/FQingLars/Qualisp-Project/releases/download/v0.20.4/qualisp-0.20.4-linux-x86_64 -o qualisp
+curl -L https://github.com/FQingLars/Qualisp-Project/releases/download/v0.20.4/SHA256SUMS.txt -o SHA256SUMS.txt
 sha256sum -c SHA256SUMS.txt
 chmod +x qualisp && mv qualisp ~/.local/bin/
 ```
@@ -17,20 +17,20 @@ chmod +x qualisp && mv qualisp ~/.local/bin/
 
 | Файл | Платформа | Состав |
 |---|---|---|
-| `qualisp-0.20.3-linux-x86_64` | Linux x86_64 | REPL/раннер + JIT |
-| `qualisp-0.20.3-windows-x86_64.exe` | Windows x86_64 | REPL/раннер + JIT |
-| `qprof-0.20.3-linux-x86_64` | Linux x86_64 | агрегатор Chrome Trace JSON |
-| `qprof-0.20.3-windows-x86_64.exe` | Windows x86_64 | агрегатор Chrome Trace JSON |
-| `qprof-0.20.3-windows-x86_64.pdb` | Windows x86_64 | символы отладки `qprof` |
-| `qualisp-0.20.3-py3-none-linux_x86_64.whl` | Linux x86_64 | Python-пакет: `libqualisp.so` + `stdlib.qlsl` + ctypes-обёртка |
-| `qualisp-0.20.3-py3-none-win_amd64.whl` | Windows x86_64 | то же для `qualisp.dll` |
+| `qualisp-0.20.4-linux-x86_64` | Linux x86_64 | REPL/раннер + JIT |
+| `qualisp-0.20.4-windows-x86_64.exe` | Windows x86_64 | REPL/раннер + JIT |
+| `qprof-0.20.4-linux-x86_64` | Linux x86_64 | агрегатор Chrome Trace JSON |
+| `qprof-0.20.4-windows-x86_64.exe` | Windows x86_64 | агрегатор Chrome Trace JSON |
+| `qprof-0.20.4-windows-x86_64.pdb` | Windows x86_64 | символы отладки `qprof` |
+| `qualisp-0.20.4-py3-none-linux_x86_64.whl` | Linux x86_64 | Python-пакет: `libqualisp.so` + `stdlib.qlsl` + ctypes-обёртка |
+| `qualisp-0.20.4-py3-none-win_amd64.whl` | Windows x86_64 | то же для `qualisp.dll` |
 | `SHA256SUMS.txt` | — | контрольные суммы всех файлов |
 
 Python-обёртка ставится из wheel в чистый venv и не требует Zig:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install qualisp-0.20.3-py3-none-linux_x86_64.whl
+pip install qualisp-0.20.4-py3-none-linux_x86_64.whl
 python - <<'PY'
 from qualisp import Session
 with Session() as ql:
@@ -40,13 +40,13 @@ PY
 
 Внутри wheel — `libqualisp` (исполняющий C ABI), `stdlib.qlsl` и модуль `qualisp`; системный `qualisp` для этого не нужен (гл. 16). Для внешних пакетов `Session` принимает `search_path="packages"` или `lock="qualisp.lock"` (одновременно их передавать нельзя), а также методы `add_search_path()` и `load_lock()`. Для устройства — `Session(backend="rocm", backend_package="rocm.qlsl")` или `set_backend()`.
 
-> ✅ **Проверка установки.** `qualisp --version` печатает `qualisp 0.20.3`; `printf '%s\n' '(+ 1 2)' | qualisp` печатает `3`. Кроме системной `libc`, внешних библиотек не нужно: checker и JIT-эмиттер собраны в одном исполняемом файле.
+> ✅ **Проверка установки.** `qualisp --version` печатает `qualisp 0.20.4`; `printf '%s\n' '(+ 1 2)' | qualisp` печатает `3`. Кроме системной `libc`, внешних библиотек не нужно: checker и JIT-эмиттер собраны в одном исполняемом файле.
 >
-> ⚠️ **Ассеты 0.20.3 собраны в edge-профиле** (`-Dembed-stdlib=false`): в бинарнике только bootstrap `core`+`error`, поэтому `(import string)`/`(import ml)` без пакета дают `UnknownModule`. Возьмите `stdlib.qlsl` из Python-wheel (`qualisp/stdlib.qlsl`) и запускайте `qualisp --package stdlib.qlsl script.qlsp`; либо установите wheel и работайте через Python; либо соберите `qualisp` из исходников обычным `zig build`.
+> ⚠️ **Ассеты 0.20.4 собраны в edge-профиле** (`-Dembed-stdlib=false`): в бинарнике только bootstrap `core`+`error`, поэтому `(import string)`/`(import ml)` без пакета дают `UnknownModule`. Возьмите `stdlib.qlsl` из Python-wheel (`qualisp/stdlib.qlsl`) и запускайте `qualisp --package stdlib.qlsl script.qlsp`; либо установите wheel и работайте через Python; либо соберите `qualisp` из исходников обычным `zig build`.
 
 ### Готовый бинарник (Windows)
 
-Скачайте `qualisp-0.20.3-windows-x86_64.exe` со страницы релиза; при желании возьмите `qprof-0.20.3-windows-x86_64.exe` и `qprof-0.20.3-windows-x86_64.pdb`. Это те же JIT-страницы SysV, что и на Linux: различия только в механизме W^X (`VirtualAlloc`/`VirtualProtect`), файловых хэндлах и резерве стека в PE.
+Скачайте `qualisp-0.20.4-windows-x86_64.exe` со страницы релиза; при желании возьмите `qprof-0.20.4-windows-x86_64.exe` и `qprof-0.20.4-windows-x86_64.pdb`. Это те же JIT-страницы SysV, что и на Linux: различия только в механизме W^X (`VirtualAlloc`/`VirtualProtect`), файловых хэндлах и резерве стека в PE.
 
 ### Сборка из исходников
 
@@ -54,7 +54,7 @@ PY
 
 ```bash
 zig build          # zig-out/bin/qualisp
-zig build test     # 1204 тестов на Linux
+zig build test     # 1233 тестов на Linux
 zig build run
 zig fmt src
 ```
@@ -67,10 +67,10 @@ zig fmt src
 |---|---|---|
 | `qualisp` | REPL + запуск `.qlsp` + JIT | `python` |
 | `qprof` | агрегатор self/inclusive времени по трассе | `cProfile` + `pstats` |
-| `qualisp-pack` | сборка детерминированного `.qlsl` из манифеста stdlib | `pip wheel`/`zipapp` |
+| `qualisp-pack` | сборка `.qlsl`, срез stdlib (`slice --with`) и lock-файла | `pip wheel`/`zipapp` |
 | `libqualisp` + `qualisp` (Python) | встраивание рантайма через C ABI/ctypes | `Py_Initialize`/`ctypes` |
 
-Отдельного компилятора в духе `nuitka` нет: checker и JIT живут в одном бинарнике `qualisp` — это следствие инварианта одной формы (гл. 1.3, 20). Профилировщик — инструмент, а не форма языка: включается он только извне, `qualisp --trace out.json script.qlsp`; форм `profile-start`/`profile-stop`/`PROFILE-ON`/`SERVE` и TCP-отладчика в релизе нет. `qualisp-pack` — build-step (`zig build pack` → `zig-out/share/qualisp/stdlib.qlsl`), а не отдельный менеджер пакетов.
+Отдельного компилятора в духе `nuitka` нет: checker и JIT живут в одном бинарнике `qualisp` — это следствие инварианта одной формы (гл. 1.3, 20). Профилировщик — инструмент, а не форма языка: включается он только извне, `qualisp --trace out.json script.qlsp`; форм `profile-start`/`profile-stop`/`PROFILE-ON`/`SERVE` и TCP-отладчика в релизе нет. `qualisp-pack` — build-step (`zig build pack` → `zig-out/share/qualisp/stdlib.qlsl`), а не отдельный менеджер пакетов. С 0.20.4 он умеет собирать срез stdlib: `qualisp-pack slice src/stdlib/manifest.qlsp mini.qlsl --with json,fs` оставляет только выбранные модули и их `import`-замыкание. Python-обёртка, кроме `eval`, даёт типизированные `eval_value`/`call`: значения возвращаются как `None`/`bool`/`int`/`float`/`str`/`list`/`Sym`/`dict`, без ручного разбора строк.
 
 В релизе **нет** `qvalent` и готового language server'а: LSP поставляется в исходниках (`libqualisplsp`, `qualisp-lsp`, расширение VSCodium), но бинарника `qualisp-lsp` в релизных ассетах нет — его собирают локально (гл. 2.7). Исполняющий `libqualisp` — не LSP-библиотека: он входит в wheel и собирается `zig build` (гл. 16).
 
@@ -126,7 +126,7 @@ qualisp [--backend <name>] [--backend-package <pkg.qlsl>]
         [--lock <file>] [--no-lock] [script.qlsp [args...]]
 ```
 
-Флаги интерпретатора разбираются **только до** имени скрипта; всё после имени скрипта — аргументы программы, доступные через `(command-line-args)`. `--package` и `--path` можно повторять: пакеты подключаются по порядку и участвуют в поиске `import` после встроенных модулей. `--path` задаёт каталог с `*.qlsl` (сканируется лексикографически) или конкретный архив; `QUALISP_PATH` делает то же через переменную окружения. `--lock` загружает `qualisp.lock`, `--no-lock` отключает автопоиск lock-файла рядом со скриптом. `--backend` выбирает устройство (`cpu` или зарегистрированное имя, например `rocm`), `--backend-package` подключает `.qlsl` с бэкендом; `QUALISP_BACKEND` задаёт имя через окружение. `--version` печатает `qualisp 0.20.3`; `--help`, `-h`, `-v`, `--trace`, `--package`, `--path`, `--lock`, `--backend` или `--backend-package` без значения дают usage и `error: BadArguments` (код выхода 1).
+Флаги интерпретатора разбираются **только до** имени скрипта; всё после имени скрипта — аргументы программы, доступные через `(command-line-args)`. `--package` и `--path` можно повторять: пакеты подключаются по порядку и участвуют в поиске `import` после встроенных модулей. `--path` задаёт каталог с `*.qlsl` (сканируется лексикографически) или конкретный архив; `QUALISP_PATH` делает то же через переменную окружения. `--lock` загружает `qualisp.lock`, `--no-lock` отключает автопоиск lock-файла рядом со скриптом. `--backend` выбирает устройство (`cpu` или зарегистрированное имя, например `rocm`), `--backend-package` подключает `.qlsl` с бэкендом; `QUALISP_BACKEND` задаёт имя через окружение. `--version` печатает `qualisp 0.20.4`; `--help`, `-h`, `-v`, `--trace`, `--package`, `--path`, `--lock`, `--backend` или `--backend-package` без значения дают usage и `error: BadArguments` (код выхода 1).
 
 Профилирование:
 
@@ -139,7 +139,7 @@ qprof out.json --top 10
 
 ## 2.5 Импорт модулей
 
-В релизе 18 модулей в порядке загрузки: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro`, `canon`, `fol`, `json`, `log`, `fs`. Обычная сборка `zig build` вшивает их в бинарник; `core` и `error` грузятся при старте как prelude, остальные — лениво при первом `import`. Бинарные ассеты 0.20.3 собраны в edge-профиле, поэтому для них нужен `stdlib.qlsl` из wheel или `--package` (см. §2.1). Модуль ищется сначала среди встроенных, затем в подключённых `.qlsl`-пакетах (`--package`, `Session.add_package`, `stdlib.qlsl`). Edge-сборка `-Dembed-stdlib=false` оставляет в бинаре только bootstrap `core`+`error`, а 16 модулей читает из `stdlib.qlsl`; бинарь ищет пакет рядом с собой (`bin/../share/qualisp/stdlib.qlsl`).
+В релизе 18 модулей в порядке загрузки: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro`, `canon`, `fol`, `json`, `log`, `fs`. Обычная сборка `zig build` вшивает их в бинарник; `core` и `error` грузятся при старте как prelude, остальные — лениво при первом `import`. Бинарные ассеты 0.20.4 собраны в edge-профиле, поэтому для них нужен `stdlib.qlsl` из wheel или `--package` (см. §2.1). Модуль ищется сначала среди встроенных, затем в подключённых `.qlsl`-пакетах (`--package`, `Session.add_package`, `stdlib.qlsl`). Edge-сборка `-Dembed-stdlib=false` оставляет в бинаре только bootstrap `core`+`error`, а 16 модулей читает из `stdlib.qlsl`; бинарь ищет пакет рядом с собой (`bin/../share/qualisp/stdlib.qlsl`).
 
 ```lisp
 (import string)                 ; → STRING, печатает имя модуля
@@ -163,7 +163,7 @@ qualisp --path ./packages app.qlsp          # все *.qlsl из каталог�
 QUALISP_PATH=./packages:./vendor qualisp app.qlsp
 ```
 
-Модуль из пакета загружается лениво при первом `import`, а исходник после загрузки освобождается. Собрать пакет из манифеста можно `qualisp-pack` (в дереве исходников — `zig build pack`). Повторное подключение того же архива идемпотентно; другой пакет с тем же именем даёт `DuplicatePackage`, отсутствующий путь — `MissingPackage`.
+Модуль из пакета загружается лениво при первом `import`, а исходник после загрузки освобождается. Встроенная stdlib всегда выигрывает у подключённых пакетов; пакеты просматриваются в порядке подключения. Собрать пакет из манифеста можно `qualisp-pack` (в дереве исходников — `zig build pack`), а срез — `qualisp-pack slice manifest.qlsp mini.qlsl --with json,fs` (core/error остаются встроенными). Повторное подключение того же архива идемпотентно; другой пакет с тем же именем даёт `DuplicatePackage`, отсутствующий путь — `MissingPackage`.
 
 Для воспроизводимого набора пакетов есть lock-файл:
 

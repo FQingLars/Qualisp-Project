@@ -1,6 +1,6 @@
 # Глава 18. Шпаргалка: Qualisp ↔ Python
 
-Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.20.3 (реализация на Zig). Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
+Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.20.4 (реализация на Zig). Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
 
 ## 18.0 Гомоиконность
 
@@ -360,7 +360,7 @@ QSRD v1/Q2 — бинарный формат с magic `"QSRD"`, u16 major/minor,
 (load-weights "w.qsrd")   ;; → (7 8)
 ```
 
-> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API в 0.20.3 нет: рабочий путь — `save-image`/`save-weights`.
+> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API в 0.20.4 нет: рабочий путь — `save-image`/`save-weights`.
 
 ## 18.8.2 Аргументы командной строки: `argparse`
 
@@ -401,7 +401,7 @@ JIT использует **unboxed fixnum-локальные** (M3a): слоты
 (sum 10)   ;; 45
 ```
 
-Релиз проверяется `zig build test`: **1204 тестов** на Linux и 1204 на Windows (1203 именных `test "…"` плюс один анонимный блок в `src/tests.zig`).
+Релиз проверяется `zig build test`: **1233 тестов** на Linux и 1233 на Windows (1232 именных `test "…"` плюс один анонимный блок в `src/tests.zig`).
 
 `--trace` пишет Chrome Trace JSON: события `B`/`E`, микросекунды, `pid=1,tid=1`; инструментированы границы вызовов функций, запуск HLO-графа и фаза `ns-if`. Компиляция JIT-страницы входит в inclusive-время первого вызова. Трасса пишется и при ошибке.
 
@@ -428,7 +428,7 @@ total self time: 21248.0 us
 
 ### 18.10.1 Встраивание
 
-В релизе поставляются два бинарника — `qualisp` (REPL/раннер с JIT) и `qprof` (агрегатор трасс), а также два Python-wheel; всего 8 файлов ассетов вместе с Windows-версиями, PDB, wheel и `SHA256SUMS.txt`. Исполняющий C ABI теперь есть: `libqualisp.so`/`qualisp.dll` (`ql_session_new/free`, `eval`, `add_package`, `add_search_path`, `load_lock`, `ql_string_free`, `ql_session_last_error`, `ql_abi_version`) и Python-пакет `qualisp` с `Session`/`QualispError`. `libqualisp` лежит внутри wheel, не отдельным ассетом; LSP по-прежнему использует отдельную analysis-only `libqualisplsp`.
+В релизе поставляются два бинарника — `qualisp` (REPL/раннер с JIT) и `qprof` (агрегатор трасс), а также два Python-wheel; всего 8 файлов ассетов вместе с Windows-версиями, PDB, wheel и `SHA256SUMS.txt`. Исполняющий C ABI теперь есть: `libqualisp.so`/`qualisp.dll` (`ql_session_new/free`, `eval`, `eval_value`, `add_package`, `add_search_path`, `load_lock`, `set_backend`, `ql_string_free`, `ql_session_last_error`, `ql_abi_version`) и Python-пакет `qualisp` с `Session`/`QualispError`. `libqualisp` лежит внутри wheel, не отдельным ассетом; LSP по-прежнему использует отдельную analysis-only `libqualisplsp`.
 
 ```python
 from qualisp import Session
@@ -438,7 +438,15 @@ with Session() as ql:              # wheel сам подключает bundled s
     print(ql.eval("(import dl) (mse-loss (tensor ((1.0))) (tensor ((0.0))))"))
 ```
 
-`Session.eval` возвращает напечатанное значение последней формы; ошибки приходят как `QualispError`. Если пакет stdlib не найден, передайте путь явно: `Session("stdlib.qlsl")`, `ql.add_package(...)`, `Session(search_path="packages")` или `Session(lock="qualisp.lock")`; `lock` и `search_path` взаимоисключающие, а `Session.add_search_path()`/`load_lock()` делают то же после создания.
+`Session.eval` возвращает напечатанное значение последней формы; ошибки приходят как `QualispError`. В 0.20.4 есть типизированный путь: `eval_value` возвращает Python-значения (`None`, `bool`, `int`, `float`, `str`, список, `Sym`, `dict`), а `call(name, *args)` вызывает функцию и возвращает результат в том же виде. Тензор — словарь с `dtype`, `shape`, `device`, `data`; функции, future и указатели не сериализуются.
+
+```python
+with Session() as ql:
+    print(ql.eval_value("(+ 1 2)"))       # 3
+    print(ql.call("+", 1, 2))             # 3
+    print(ql.eval_value("(list 1 2 3)"))  # [1, 2, 3]
+```
+ Если пакет stdlib не найден, передайте путь явно: `Session("stdlib.qlsl")`, `ql.add_package(...)`, `Session(search_path="packages")` или `Session(lock="qualisp.lock")`; `lock` и `search_path` взаимоисключающие, а `Session.add_search_path()`/`load_lock()` делают то же после создания.
 
 LSP-инструмент поставляется **в исходниках, не в ассетах**: `libqualisplsp` (Zig, analysis-only C ABI) и `qualisp-lsp` (Rust, stdio JSON-RPC) собираются локально командой `bash tools/lsp/build.sh`, расширение VSCodium — чистый JS в `editors/vscode/`, самодостаточный `zig-out/qualisp.vsix` делает `python3 editors/vscode/package-vsix.py`. Готового `qualisp-lsp`, `libqualisplsp.so/.dll` и `.vsix` в релизных ассетах нет. Анализатор не исполняет формы верхнего уровня документа: только `read → macroexpand → typecheck`; диагностики, definition, hover, documentSymbol, completion, documentHighlight и semantic tokens приходят из Zig. Lisp-форм LSP (`lsp-hover`, `(import lsp)` и т. п.) в языке нет.
 
@@ -459,7 +467,7 @@ LSP-инструмент поставляется **в исходниках, н�
 
 Тензорные ядра параллелятся независимо от `future`: `src/kernel_pool.zig` — отдельный пул вычислительных потоков, лениво создаваемый на первом достаточно большом вызове (`max(1, min(cpu-1, 8))` воркеров). Параллельны `elementwise`/`map` (порог ~256K), `matmul` по строкам, `reshape`/`transpose`, `tsum`/`tmean` с фиксированным порядком сведения (побайтовый паритет с последовательным вариантом), а в NS — `fillBand`, выбор ветки, `countingSort`, `gatherRows`/`scatterRows`. У воркеров нет `Runtime`: буферы выделяет вызывающий, общие `frame.pool`, `grads[]`, `rt.trace` остаются на одном потоке; вложенный параллелизм на воркерах отключён. `QUALISP_SERIAL=1` отключает пул полностью. Замер ReleaseFast, 16 ядер: matmul 15.9 → 7.6 мс (2.10×).
 
-> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` в 0.20.3 нет.
+> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` в 0.20.4 нет.
 
 ## 18.12 Ошибки
 
@@ -510,8 +518,11 @@ LSP-инструмент поставляется **в исходниках, н�
 | `(to-device t)` / `(to-cpu t)` | `t.to("cuda")` / `t.cpu()` | внешний бэкенд, CPU id 0 |
 | `(t-device t)` / `(t-dtype t)` | `t.device` / `t.dtype` | интроспекция |
 | `(ptr-alloc n)` / `(ptr-load-i32 p)` | `ctypes`/`malloc` | явная память, `ptr-free` обязателен |
+| `qualisp-pack slice manifest.qlsp out.qlsl --with json,fs` | `pip install --no-deps` для выбранных модулей | срез stdlib с транзитивным замыканием |
+| `ql.eval_value(src)` / `ql.call("+", 1, 2)` | `eval` / обычный вызов | типизированные Python-значения, без handle'ов |
+| `(t-adam-update! p m v g lr step)` | `optimizer.step()` | fused Adam, один typed pass, CPU |
 | `(assert-throws thunk)` | `pytest.raises` | модуль `test` |
 
-ADT неизменяемы и сравниваются структурно через `equal`; mutable `defstruct` по-прежнему сравнивается по идентичности. `:sealed` в 0.20.3 сохраняется, но межмодульно не проверяется. `json` не строит структуры автоматически, а `fs` не делает рекурсивный обход и glob.
+ADT неизменяемы и сравниваются структурно через `equal`; mutable `defstruct` по-прежнему сравнивается по идентичности. `:sealed` в 0.20.4 сохраняется, но межмодульно не проверяется. `json` не строит структуры автоматически, а `fs` не делает рекурсивный обход и glob.
 
 > 🐍 Это не «Python-слой»: все конструкции остаются S-выражениями и проверяются статически. Таблица — только соответствия для перехода; `match-adt` строже `match`, потому что компилятор проверяет полноту и достижимость веток.

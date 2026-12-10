@@ -351,6 +351,8 @@ Forward:
 
 Стоимость — `O(B·K)` на роутер плюс `Σ branch_rows`; ветки без строк не исполняются. Память — `atoms [B,K]`, `branch [B]u8`, `order [B]u32`, counts/offsets — в per-run `TensorBufferPool` рядом с активациями (гл. 10).
 
+В 0.20.4 маршрутизация перешла на `routeTable` (`order` + `offsets`) без маски на каждую ветку; dense host-f32 атомы не расширяются до f64. 16K-батч режется на 2048 строк и параллелится, eager 64K — на 8192. Forward оставляет route-группы для backward, поэтому `grad!` не пересканирует атомы, а payload и входящий градиент собираются одним `gatherRows2`. Warm `ns-if` ускорился: forward 20 шагов 21.36 → **15.18 мс** (~29%), forward+backward 37.20 → **32.04 мс** (~14%); `bench/nsif_eager.qlsp` 69 → **43 мс**, `bench/nsif_graph.qlsp` ~86 → **~74 мс**. 100 `grad!` занимают 0.127 с вместо 0.141 с; изолированный `gatherRows2` 3277×8 f32 — 107.9 µs вместо 118.3 µs.
+
 Backward:
 
 ```
@@ -474,4 +476,4 @@ Backward:
 - `ns-band` — вызываемая форма и возвращает eager-маску `(:tensor :u8 (B))`; узла графа/`defgraph` для неё в v1 нет, поэтому в трассируемом коде маску собирают арифметикой атомов и `t-gt`/`t-lt`.
 - Нет reader-макросов, property lists, `amb-*`, `defrule`/`query`, `define-compiler-macro` — их место занимают описанные выше аналоги на `:syntax` и макросах.
 
-Источники: `SPEC.md` §§9, 11, `src/ns/CODE.md`, `src/stdlib/CODE.md`, `docs/symbolic-engine.md`, `src/stdlib/{symbolic,neuro}.qlsp`; рабочие примеры — `bench/nsif_eager.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1204 тестов). Релизные итоги — CHANGELOG релиза 0.20.3.
+Источники: `SPEC.md` §§9, 11, `src/ns/CODE.md`, `src/stdlib/CODE.md`, `docs/symbolic-engine.md`, `src/stdlib/{symbolic,neuro}.qlsp`; рабочие примеры — `bench/nsif_eager.qlsp`, `bench/nsif_graph.qlsp`, `examples/term.qlsp`; тесты — `src/*_test.zig` (1233 тестов). Релизные итоги — CHANGELOG релиза 0.20.4.

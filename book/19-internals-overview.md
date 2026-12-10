@@ -1,6 +1,6 @@
 # Глава 19. Устройство компилятора
 
-Краткая экскурсия во внутренности Qualisp релиза 0.20.3 (реализация на Zig): как исходник превращается в программу, какие подсистемы за этим стоят и как они делят ответственность. Полные решения по языку — в `SPEC.md`, архитектурная сводка и дорожная карта — в `AGENTS.md`, публичные API подсистем — в `src/CODE.md` и `src/*/CODE.md` дерева разработки; контракт LSP — в `docs/lsp.md`, замеры JIT — в `docs/monomorphization.md`.
+Краткая экскурсия во внутренности Qualisp релиза 0.20.4 (реализация на Zig): как исходник превращается в программу, какие подсистемы за этим стоят и как они делят ответственность. Полные решения по языку — в `SPEC.md`, архитектурная сводка и дорожная карта — в `AGENTS.md`, публичные API подсистем — в `src/CODE.md` и `src/*/CODE.md` дерева разработки; контракт LSP — в `docs/lsp.md`, замеры JIT — в `docs/monomorphization.md`.
 
 ## 19.1 Пайплайн
 
@@ -72,16 +72,18 @@ src/
 ├── image/            бинарный формат QSRD
 ├── profile.zig       трассировка Chrome Trace JSON
 ├── lsp_abi.zig       libqualisplsp: analysis-only C ABI для LSP
-├── runtime_abi.zig   libqualisp: исполняющий C ABI, search path/lock, Python
+├── runtime_abi.zig   libqualisp: исполняющий C ABI, search path/lock, Python,
+│                     ql_session_eval_value
+├── value_json.zig    Value → JSON для ql_session_eval_value/eval_value
 ├── qlsl.zig          .qlsl: stored ZIP, manifest.qlsp, CRC32, поиск, lock
-├── pack_main.zig     CLI qualisp-pack: pack и lock
+├── pack_main.zig     CLI qualisp-pack: pack, slice --with и lock
 ├── stdlib.zig        18 модулей (обычно @embedFile, edge — stdlib.qlsl)
 ├── stdlib/*.qlsp     core, error, string, collections, test, ml, dl, symbolic,
 │                     argparse, tablet, io, datetime, neuro, canon, fol, json,
 │                     log, fs
 │                     (+ manifest.qlsp, probe.qlsp, typepairs_probe.qlsp)
-├── tests.zig         регистрация 1204 тестов
-├── *_test.zig        53 файла с тестами
+├── tests.zig         регистрация 1233 тестов
+├── *_test.zig        54 файла с тестами
 └── test_support.zig  общий harness
 tools/qsrd/           Rust-читатель QSRD (inspect/verify/cat/params/symbols/extract)
 tools/qprof/          агрегатор трасс self/inclusive по именам
@@ -92,7 +94,7 @@ editors/vscode/       расширение VSCodium/VS Code (чистый JS), V
 bench/pytorch/        четыре шага обучения Qualisp vs PyTorch CPU
 experiments/          source-to-source полигон (defun*)
 docs/lsp.md           контракт C ABI, фичи LSP, владение буферами
-docs/core-surface.md  снимок 214 примитивов по слоям
+docs/core-surface.md  снимок 215 примитивов по слоям
 docs/monomorphization.md  замеры специализации-lite, M3a/M3b/M3c и M4
 ```
 
@@ -338,18 +340,18 @@ total self time: 21248.0 us
 
 ```bash
 zig build          # сборка в zig-out/bin/qualisp
-zig build test     # 1204 тестов
+zig build test     # 1233 тестов
 zig build run      # запуск
 zig fmt src        # форматирование
 bash bench/run.sh  # замеры (эталон — Rust -O3)
 gh workflow run CI # ручной CI: Linux и Windows
 ```
 
-`build.zig` импортирует `build.zig.zon` для `manifest.version` (`0.20.3`, `minimum_zig_version = 0.17.1`); для Windows выставляет `exe.stack_size = 256 * 1024 * 1024`. `zig build test`: **1204 тестов** на Linux и 1204 на Windows (3 POSIX-FFI теста пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы). Состав счётчика: 1203 именных `test "…"` плюс один анонимный блок `test { … }` в `src/tests.zig:1`. Регистрация — `src/tests.zig`, 53 файла `_test.zig`; крупнейшие: `jit_test` (185), `session_test` (99), `checker_test` (90), `ns_test` (65), `ns_expr_test` (59), `ns_lang_test` (53), `stdlib_dl_test` (47), `lexer_test` (43), `printer_test` (36), `reader_test` (34), `types_test` (33), `stdlib_symbolic_test` (29), `tensor_axis_test` (27), `stdlib_test` (25), `adt_test` (23), `stdlib_tablet_test` (23), `tensor_broadcast_test` (22), `lsp_abi_test` (21), `ns_graph_test` (20), `unboxed_test` (20), `stdlib_neuro_test` (19). Сюиты, появившиеся в 0.19.19: `prim_registry_test`, `dispatch_test`, `overload_test`, `tensor_rank_test`, `tensor_conv_test`, `slot_stability_test`, `qlsl_test`, `runtime_abi_test`; в 0.20.x добавлены `adt_test`, `do_test`, `device_test`, `function_registry_test`, `graph_info_test`, `parallel_test`, `stdlib_canon_fol_test`, `stdlib_engineering_test`; в `qlsl_test` и `runtime_abi_test` есть проверки search path/lock, в `runtime_abi_test` — backend. Системы сюит `deftest`/`run-tests` в реализации нет — тесты плоские. Отдельно 12 Rust-интеграционных тестов LSP и мок-тест расширения `node editors/vscode/test/smoke.js`.
+`build.zig` импортирует `build.zig.zon` для `manifest.version` (`0.20.4`, `minimum_zig_version = 0.17.1`); для Windows выставляет `exe.stack_size = 256 * 1024 * 1024`. `zig build test`: **1233 тестов** на Linux и 1233 на Windows (3 POSIX-FFI теста пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы). Состав счётчика: 1232 именных `test "…"` плюс один анонимный блок `test { … }` в `src/tests.zig:1`. Регистрация — `src/tests.zig`, 54 файла `_test.zig`; крупнейшие: `jit_test` (185), `session_test` (99), `checker_test` (90), `ns_test` (65), `ns_expr_test` (59), `ns_lang_test` (53), `stdlib_dl_test` (47), `lexer_test` (43), `printer_test` (36), `reader_test` (34), `types_test` (33), `stdlib_symbolic_test` (29), `tensor_axis_test` (27), `stdlib_test` (25), `adt_test` (23), `stdlib_tablet_test` (23), `tensor_broadcast_test` (22), `lsp_abi_test` (21), `ns_graph_test` (20), `unboxed_test` (20), `stdlib_neuro_test` (19). Сюиты, появившиеся в 0.19.19: `prim_registry_test`, `dispatch_test`, `overload_test`, `tensor_rank_test`, `tensor_conv_test`, `slot_stability_test`, `qlsl_test`, `runtime_abi_test`; в 0.20.x добавлены `adt_test`, `do_test`, `device_test`, `function_registry_test`, `graph_info_test`, `parallel_test`, `stdlib_canon_fol_test`, `stdlib_engineering_test`; в `qlsl_test` есть проверки search path/lock и `qualisp-pack slice` (3 теста), в `runtime_abi_test` — backend и `ql_session_eval_value` (8 ABI-тестов). Системы сюит `deftest`/`run-tests` в реализации нет — тесты плоские. Отдельно 12 Rust-интеграционных тестов LSP и мок-тест расширения `node editors/vscode/test/smoke.js`.
 
-Релизные артефакты — ровно 8 файлов: `qualisp-0.20.3-linux-x86_64`, `qualisp-0.20.3-windows-x86_64.exe`, `qprof-0.20.3-linux-x86_64`, `qprof-0.20.3-windows-x86_64.exe`, `qprof-0.20.3-windows-x86_64.pdb`, `qualisp-0.20.3-py3-none-linux_x86_64.whl`, `qualisp-0.20.3-py3-none-win_amd64.whl`, `SHA256SUMS.txt`; `--version` печатает `qualisp 0.20.3`. `libqualisp` входит в wheel, отдельного ассета нет. LSP-сервер, `libqualisplsp` и VSIX в ассеты не входят — их собирают локально.
+Релизные артефакты — ровно 8 файлов: `qualisp-0.20.4-linux-x86_64`, `qualisp-0.20.4-windows-x86_64.exe`, `qprof-0.20.4-linux-x86_64`, `qprof-0.20.4-windows-x86_64.exe`, `qprof-0.20.4-windows-x86_64.pdb`, `qualisp-0.20.4-py3-none-linux_x86_64.whl`, `qualisp-0.20.4-py3-none-win_amd64.whl`, `SHA256SUMS.txt`; `--version` печатает `qualisp 0.20.4`. `libqualisp` входит в wheel, отдельного ассета нет. LSP-сервер, `libqualisplsp` и VSIX в ассеты не входят — их собирают локально.
 
-Замеры ReleaseFast этапа 0.19.19–0.20.3: raw fixnum-цикл 14.9 → 3.7 нс, flonum-цикл 4.82 нс; global arith 17.6 → 10.4 нс (M3c); fib 42.2 → 25.8 мс и локальный вызов 26.6 → 13.9 нс (M4); параллельный matmul — 15.9 → 7.6 мс (2.10×); свёртка fwd+bwd 163 → 40 мс (4.1×). PyTorch-стенд: mlp 0.495 vs 0.354 мс/шаг, embedding 0.306 vs 0.277, conv 3.222 vs 0.684, attention 1.992 vs 0.409 (см. гл. 8.7).
+Замеры ReleaseFast этапа 0.19.19–0.20.4: raw fixnum-цикл 14.9 → 3.7 нс, flonum-цикл 4.82 нс; global arith 17.6 → 10.4 нс (M3c); fib 42.2 → 25.8 мс и локальный вызов 26.6 → 13.9 нс (M4); параллельный matmul — 15.9 → 7.6 мс (2.10×); свёртка fwd+bwd 163 → 40 мс (4.1×). В 0.20.4 warm `ns-if` ускорился: forward 20 шагов 21.36 → 15.18 мс (~29%), forward+backward 37.20 → 32.04 мс (~14%); `nsif_eager` 69 → 43 мс, `nsif_graph` ~86 → ~74 мс; fused `t-adam-update!` ускоряет Adam в 4–6×. PyTorch-стенд: mlp 0.495 vs 0.354 мс/шаг, embedding 0.306 vs 0.277, conv 3.222 vs 0.684, attention 1.992 vs 0.409 (см. гл. 8.7).
 
 Платформы: Linux x86-64 — основная; Windows x86-64 (`gnu`/`msvc`) — с SysV-ABI для JIT-кода; отличаются только W^X (`VirtualAlloc`/`VirtualProtect`), файловые хэндлы-токены поверх `std.Io.File` и резерв стека в PE. FFI: POSIX — `dlopen`/`dlsym`, Windows — `LoadLibraryA`/`GetProcAddress` и Win64-трамплин (регистры по позиции аргумента, 32 байта shadow space, стек для позиций ≥ 4).
 
@@ -370,7 +372,7 @@ QSRD — бинарный формат с magic `"QSRD"`, u16 major/minor, та�
 | Source map | ~24 байта на форму, `MapEntry{start,end,span}` |
 | DType | `f16`, `f32`, `f64`, `u8`, `i64` |
 | Модули stdlib | 18 (`core` и `error` — prelude; edge — `stdlib.qlsl`; `probe.qlsp`/`typepairs_probe.qlsp` — только в test-сборках) |
-| Тесты | 1204 (`src/tests.zig`, 53 файла `_test.zig`) |
+| Тесты | 1233 (`src/tests.zig`, 54 файла `_test.zig`) |
 | QSRD | magic `"QSRD"`, u16 major/minor, crc32 на секцию |
 
 ## 19.14 Известные ограничения
@@ -398,4 +400,4 @@ Stable никогда не ссылается на scratch: запись scratch
 
 ---
 
-Подробности по подсистемам: гл. 6 (тензоры), гл. 7 (autograd), гл. 10 (HLO), гл. 18 (шпаргалка), гл. 20 (JIT copy-and-patch), гл. 21 (образы QSRD). Тесты — 1204 плоских тестов в 53 файлах `_test.zig`, зелёные по `zig build test` на Linux и Windows.
+Подробности по подсистемам: гл. 6 (тензоры), гл. 7 (autograd), гл. 10 (HLO), гл. 18 (шпаргалка), гл. 20 (JIT copy-and-patch), гл. 21 (образы QSRD). Тесты — 1233 плоских тестов в 54 файлах `_test.zig`, зелёные по `zig build test` на Linux и Windows.

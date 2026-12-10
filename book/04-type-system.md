@@ -250,7 +250,7 @@ x               ; → 2
 `(defun identity ((x . :a)) (x . :a))` в `core`); HM-вывод сигнатур без
 аннотаций не выполняется. Невыводимый локальный тип — отказ компиляции, не `:any`.
 
-`:syntax` — это тип дерева S-выражения-данных; форма `(the :syntax x)` в 0.20.3 принимает любой datum, включая `nil`:
+`:syntax` — это тип дерева S-выражения-данных; форма `(the :syntax x)` в 0.20.4 принимает любой datum, включая `nil`:
 
 - `quote` даёт `:syntax`, `read-from-string : :string → :syntax`;
 - `write-to-string : :a → :string`;
