@@ -1,37 +1,37 @@
 # Глава 15. Стандартная библиотека
 
-Стандартная библиотека Qualisp 0.20.4 — это **18 модулей**, написанных на самом Qualisp. В обычной сборке они вшиты в бинарник через `@embedFile` (`src/stdlib.zig`); edge-профиль `-Dembed-stdlib=false` оставляет в бинаре только bootstrap `core`+`error`, а остальные 16 модулей читает из `stdlib.qlsl`. Бинарные ассеты 0.20.4 собраны именно в edge-профиле, поэтому для них нужен пакет из wheel (гл. 2.1). Никакой внешней среды с `pip`-пакетами: всё, что нужно программе, лежит в исполняемом файле или рядом в `.qlsl`; каталоги поиска задаются `--path`/`QUALISP_PATH`, а `qualisp.lock` фиксирует SHA-256 и версии пакетов. `core` и `error` грузятся при старте как **prelude**, остальные модули подключаются **лениво** при первом `import`; повторный импорт идемпотентен. Порядок `base_modules` фиксирован: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro`, `canon`, `fol`, `json`, `log`, `fs` (`src/stdlib.zig`). `Session.loadPrelude` грузит и импортирует ровно `core` и `error` (`src/session.zig`).
+Стандартная библиотека Qualisp 0.20.6 — это **18 модулей**, написанных на самом Qualisp. В обычной сборке они входят в исполняемый файл; edge-профиль оставляет в бинаре только bootstrap `core`+`error`, а остальные 16 модулей читает из `stdlib.qlsl`. Бинарные ассеты 0.20.6 собраны именно в edge-профиле, поэтому для них нужен пакет из wheel (гл. 2.1). Никакой внешней среды с `pip`-пакетами: всё, что нужно программе, лежит в исполняемом файле или рядом в `.qlsl`; каталоги поиска задаются `--path`/`QUALISP_PATH`, а `qualisp.lock` фиксирует SHA-256 и версии пакетов. `core` и `error` грузятся при старте как **prelude**, остальные модули подключаются **лениво** при первом `import`; повторный импорт идемпотентен. Порядок модулей фиксирован: `core`, `error`, `string`, `collections`, `test`, `ml`, `dl`, `symbolic`, `argparse`, `tablet`, `io`, `datetime`, `neuro`, `canon`, `fol`, `json`, `log`, `fs`.
 
-| Модуль | Файл | Экспорты | Содержание | Python-аналог |
-|---|---|---|---|---|
-| `core` | `src/stdlib/core.qlsp` | 2 | prelude: `caar`, `identity` — базовые утилиты над `:syntax` и generic-тождество | `builtins` |
-| `error` | `src/stdlib/error.qlsp` | 17 | prelude: `error` / `call-frame`, категории, конструкторы и аксессоры | `Exception` + `traceback` |
-| `string` | `src/stdlib/string.qlsp` | 11 | строки: поиск, паддинг, разбиение на строки/слова, приведение к fixnum | `str` |
-| `collections` | `src/stdlib/collections.qlsp` | 14 | свёртки, поиск, срезы по предикату, `unique`, `zip-with` | `functools` + `itertools` |
-| `test` | `src/stdlib/test.qlsp` | 6 | `assert-fixnum`, `assert-string`, `assert-bool`, `assert-flonum`, `assert-equal`, `assert-throws` | `assert` / `pytest` |
-| `io` | `src/stdlib/io.qlsp` | 4 | файлы, построчное чтение, потоковые хэндлы, макрос `with-file` | `open`, `pathlib` |
-| `ml` | `src/stdlib/ml.qlsp` | 13 | метрики, разбиение выборки, масштабирование, `t-mse` | `sklearn.metrics` + `sklearn.preprocessing` |
-| `dl` | `src/stdlib/dl.qlsp` | 36 | слои, потери, метрики, init, dropout, conv/pool, attention, embedding, SGD/Adam/momentum | `torch.nn` + `torch.optim` |
-| `symbolic` | `src/stdlib/symbolic.qlsp` | 17 | сопоставление, переписывание, упрощение, `diff`, `grad`, `unify`, полиномы | `sympy` |
-| `argparse` | `src/stdlib/argparse.qlsp` | 4 | сканер аргументов: `flag?`, `option-value`, `require-option`, `positionals` | `argparse` (сканирование) |
-| `tablet` | `src/stdlib/tablet.qlsp` | 2 | числовая таблица: `defstruct` + `deftrait`/`impl`, методы на `:f32` | `pandas.DataFrame` |
-| `datetime` | `src/stdlib/datetime.qlsp` | 14 | UTC-календарь, epoch, ISO-8601, таймеры | `datetime` (UTC-часть) |
-| `neuro` | `src/stdlib/neuro.qlsp` | 3 | мост символьный терм → тензорный код: `term`, `term->code`, `term-problem` | (нет прямого аналога) |
-| `canon` | `src/stdlib/canon.qlsp` | 2 | каноническое представление и SHA-256-дайджест значения | `hashlib` + стабильный `repr` |
-| `fol` | `src/stdlib/fol.qlsp` | 38 | термы и формулы логики первого порядка, свободные переменные, capture-avoiding `subst` | (нет прямого аналога) |
-| `json` | `src/stdlib/json.qlsp` | 2 | `json-decode`/`json-encode` поверх `:syntax` | `json` |
-| `log` | `src/stdlib/log.qlsp` | 7 | уровни debug/info/warn/error, вывод в stderr | `logging` |
-| `fs` | `src/stdlib/fs.qlsp` | 11 | пути, переменные окружения, каталоги, файловые операции | `pathlib` + `os` + `shutil` |
+| Модуль | Экспорты | Содержание | Python-аналог |
+|---|---|---|---|
+| `core` | 2 | prelude: `caar`, `identity` — базовые утилиты над `:syntax` и generic-тождество | `builtins` |
+| `error` | 18 | prelude: `error` / `call-frame`, категории, конструкторы и аксессоры | `Exception` + `traceback` |
+| `string` | 11 | строки: поиск, паддинг, разбиение на строки/слова, приведение к fixnum | `str` |
+| `collections` | 14 | свёртки, поиск, срезы по предикату, `unique`, `zip-with` | `functools` + `itertools` |
+| `test` | 6 | `assert-fixnum`, `assert-string`, `assert-bool`, `assert-flonum`, `assert-equal`, `assert-throws` | `assert` / `pytest` |
+| `io` | 4 | файлы, построчное чтение, потоковые хэндлы, макрос `with-file` | `open`, `pathlib` |
+| `ml` | 13 | метрики, разбиение выборки, масштабирование, `t-mse` | `sklearn.metrics` + `sklearn.preprocessing` |
+| `dl` | 36 | слои, потери, метрики, init, dropout, conv/pool, attention, embedding, SGD/Adam/momentum | `torch.nn` + `torch.optim` |
+| `symbolic` | 17 | сопоставление, переписывание, упрощение, `diff`, `grad`, `unify`, полиномы | `sympy` |
+| `argparse` | 4 | сканер аргументов: `flag?`, `option-value`, `require-option`, `positionals` | `argparse` (сканирование) |
+| `tablet` | 2 | числовая таблица: `defstruct` + `deftrait`/`impl`, методы на `:f32` | `pandas.DataFrame` |
+| `datetime` | 14 | UTC-календарь, epoch, ISO-8601, таймеры | `datetime` (UTC-часть) |
+| `neuro` | 3 | мост символьный терм → тензорный код: `term`, `term->code`, `term-problem` | (нет прямого аналога) |
+| `canon` | 2 | каноническое представление и SHA-256-дайджест значения | `hashlib` + стабильный `repr` |
+| `fol` | 38 | термы и формулы логики первого порядка, свободные переменные, capture-avoiding `subst` | (нет прямого аналога) |
+| `json` | 2 | `json-decode`/`json-encode` поверх `:syntax` | `json` |
+| `log` | 7 | уровни debug/info/warn/error, вывод в stderr | `logging` |
+| `fs` | 11 | пути, переменные окружения, каталоги, файловые операции | `pathlib` + `os` + `shutil` |
 
-Есть ещё **`src/stdlib/probe.qlsp`** и **`src/stdlib/typepairs_probe.qlsp`** — test-only фикстуры: они вшиваются только в test-сборки (`builtin.is_test`) и **не являются модулями для пользователя**. Модулей ровно восемнадцать.
+Модулей ровно восемнадцать. Служебные тестовые фикстуры не входят в пользовательский API и здесь не рассматриваются.
 
 > 🐍 «18 модулей в одном бинарнике» — это монолитный Docker-образ с предустановленными `numpy/torch/sklearn/pandas/sympy`, только без GIL, без 4 ГБ зависимостей и без `pip install`. Edge-профиль — тот же образ, но stdlib вынесена в отдельный `.qlsl`-архив.
 
-Модули `audio`, `async`, `ns`, `pkg` и менеджер `qvalent` в исходниках отсутствуют. Пакетного реестра тоже нет, но есть формат `.qlsl` и упаковщик `qualisp-pack` (`zig build pack`): `stdlib.qlsl` собирается из `src/stdlib/manifest.qlsp`; `import` ищет модуль сначала среди встроенных, затем в подключённых пакетах (`--package`, `--path`, `QUALISP_PATH`). Для воспроизводимого окружения `qualisp-pack lock` пишет `qualisp.lock`, а `--lock`/`QUALISP_LOCK` проверяют хэши, имена и версии до применения. LSP (`libqualisplsp`, Rust-сервер `qualisp-lsp`, расширение для VSCodium) есть **в исходниках**, но его бинарник и VSIX в релизные ассеты не входят (гл. 16.7). Вместо тестового фреймворка `deftest`/`run-tests` есть только `assert-*`, падающие через `throw`; прогон — внешний (`zig build test`).
+Модули `audio`, `async`, `ns`, `pkg` и менеджер `qvalent` в стандартную библиотеку не входят. Пакетного реестра тоже нет, но есть формат `.qlsl` и команды `qualisp pack`, `qualisp pack slice`, `qualisp lock`, `qualisp verify`; `stdlib.qlsl` собирается из стандартной библиотеки. `import` ищет модуль сначала среди встроенных, затем в подключённых пакетах (`--package`, `--path`, `QUALISP_PATH`). Для воспроизводимого окружения `qualisp lock` пишет `qualisp.lock`, а `--lock`/`QUALISP_LOCK` проверяют хэши, имена и версии до применения. LSP (`qualisp-lsp`, расширение для VSCodium) распространяется отдельно; его бинарник и VSIX в релизные ассеты не входят (гл. 16.7). Вместо тестового фреймворка `deftest`/`run-tests` есть только `assert-*`, падающие через `throw`; прогон — внешний.
 
-## 15.1 core и error — всегда загружены
+## 15.1 core — базовые функции prelude
 
-`core` и `error` — два модуля, которые не нужно импортировать: `Session.loadPrelude` грузит их при старте сессии. У `core` два экспорта:
+`core` и `error` — два модуля, которые не нужно импортировать: они загружаются при старте сессии. У `core` два экспорта:
 
 ```lisp
 (defun caar ((x . :syntax)) ((car (car x)) . :syntax))
@@ -43,11 +43,15 @@
 (identity 5)        ; → 5
 ```
 
-`identity` — generic-функция с переменной типа `:a`: это демонстрация параметрического полиморфизма. `caar` работает над `:syntax`, а не над `(:list T)`: если нужен `car` от обычного списка, он доступен как примитив. Второй prelude-модуль, `error`, нужен также рантайму: `throw` и рантайм-ошибки создают структуры по его тегам. Его API разобран в §15.13.
+`identity` — generic-функция с переменной типа `:a`: это демонстрация параметрического полиморфизма. `caar` работает над `:syntax`, а не над `(:list T)`: если нужен `car` от обычного списка, он доступен как примитив.
 
 > 🐍 `identity` ≈ тождественная функция `lambda x: x`; `caar` ≈ `lambda x: x[0][0]`, только аргумент — S-выражение как данные (`:syntax`), а не питоновский список.
 
-## 15.2 string — строковые операции
+## 15.2 error — ошибки и предусловия
+
+Второй prelude-модуль, `error`, нужен также рантайму: `throw` и рантайм-ошибки создают структуры по его тегам. Его API разобран в §15.22.
+
+## 15.3 string — строковые операции
 
 Модуль даёт 11 функций поверх **глобальных строковых примитивов** (`string-length`, `string-split`, `substr`, `strcat`, `string-upcase`, `string-downcase`, `string-trim`, `string-index`, `string-to-number`, `number-to-string`, `string=`, `to-string` и др.). Индексы — **кодовые точки**, не байты.
 
@@ -93,79 +97,45 @@
 
 Реализация `string-repeat` — удвоение блоков: каждая `strcat` копирует вдвое больший кусок, поэтому суммарная работа пропорциональна длине результата, а не `n × len`. Результат `string-lines`/`string-words` — option-список, потому что в языке нет пустого списка: пустой результат честно выражается `nil`.
 
-## 15.3 io — файлы и потоки
+## 15.4 collections — свёртки и поиск по спискам
 
-Уровень примитивов (работают без импорта):
+`collections` — 14 экспортов. Важное ограничение языка: `cdr` от `(:list T)` даёт `(:option (:list T))`, поэтому обход списков сделан рекурсией **по индексу** через `nth` ( `(nth список индекс)` ), а не по cons-цепочке. Там, где результат может опустеть, тип — `(:option …)`, потому что пустого списка в языке нет.
 
-| Примитив | Результат | Python |
+```lisp
+(import collections)
+
+(sum (list 1 2 3))                ; → 6
+(keep-positive (list -1 2 3))     ; → (2 3); всё отрицательное → nil
+(any (lambda ((x . :fixnum)) (> x 2)) (list 1 2 3))   ; → t
+(all (lambda ((x . :fixnum)) (> x 0)) (list 1 2 3))   ; → t
+(count-if (lambda ((x . :fixnum)) (> x 1)) (list 1 2 3)) ; → 2
+(last (list 1 2 3))               ; → 3
+(range 5)                         ; → (0 1 2 3 4); n ≤ 0 → nil
+(member? 2 (list 1 2 3))          ; → t
+(find (lambda ((x . :fixnum)) (> x 2)) (list 1 2 3))  ; → 3
+(position (lambda ((x . :fixnum)) (= x 2)) (list 1 2 3)) ; → 1
+(take-while (lambda ((x . :fixnum)) (< x 3)) (list 1 2 3)) ; → (1 2)
+(drop-while (lambda ((x . :fixnum)) (< x 3)) (list 1 2 3)) ; → (3)
+(unique (list 1 2 1 3))           ; → (1 2 3) — порядок сохранён
+(zip-with (lambda ((a . :fixnum) (b . :fixnum)) (+ a b)) (list 1 2) (list 10 20)) ; → (11 22)
+```
+
+| Экспорт | Сигнатура (упрощённо) | Заметка |
 |---|---|---|
-| `(read-file path)` | `:string` | `open(p).read()` |
-| `(write-file path text)` | `:nil` | `open(p,'w').write(s)` |
-| `(append-file path text)` | `:nil` | `open(p,'a').write(s)` |
-| `(file-exists? path)` | `:bool` | `os.path.exists(p)` |
-| `(open-file path mode)` | `:fixnum`-хэндл (`#\r`, `#\w`, `#\a`) | `os.open` |
-| `(read-line h)` | `(:option :string)` | `f.readline()` |
-| `(read-all h)`, `(write-string h s)`, `(write-line h s)`, `(close-file h)` | потоковый ввод-вывод | `read`/`write`/`close` |
+| `sum` | `(:list :fixnum) → :fixnum` | `reduce` с нулём |
+| `keep-positive` | `(:list :fixnum) → (:option (:list :fixnum))` | пустой результат — `nil` |
+| `any`, `all`, `count-if` | предикат + список | `reduce` + `or`/`and` |
+| `last` | `(:list :a) → :a` | `car (reverse xs)` |
+| `range` | `:fixnum → (:option (:list :fixnum))` | `0..n-1` |
+| `find`, `position` | предикат + список | первый satisfying элемент / его индекс |
+| `take-while`, `drop-while` | предикат + список | option-список |
+| `zip-with` | `f` + два списка | до короче; option-список |
+| `member?` | элемент + option-список | `equal` |
+| `unique` | `(:list :a) → (:list :a)` | первый элемент остаётся всегда |
 
-Хэндлы — токены поверх `std.Io.File`; чтение буферизовано, закрытие идемпотентно, незакрытые хэндлы закрываются при teardown. Ошибки файловой системы — runtime-ошибки и ловятся обычным `catch-error`.
+`map`/`filter`/`reduce` — **глобальные примитивы**, не экспорты `collections`; их колбэки обязаны быть типизированы: `(lambda ((x . :fixnum)) (* x x))`. У `lambda` аннотируются только параметры, тип результата выводится.
 
-Модуль `io` добавляет построчные helper'ы и макрос:
-
-```lisp
-(import io)
-
-(write-file "/tmp/t.txt" "a\nb\n")       ; → nil
-(read-file "/tmp/t.txt")                 ; → "a\nb\n"
-(read-lines "/tmp/t.txt")                ; → ("a" "b") — хвостовая пустая убрана
-(write-lines "/tmp/out.txt" (list "a" "b"))
-
-;; потоковый хэндл с гарантированным закрытием
-(print (with-file (f "/tmp/t.txt" #\r) (read-line f)))  ; → "a"
-(each-line "/tmp/t.txt" (lambda ((s . :string)) (print s) t))  ; → nil
-```
-
-`(with-file (name path mode) body...)` — **макрос**: тело остаётся обычным кодом, файл закрывается и на успехе, и на `throw`. Внутри используется `catch-error` + `result-ok?`/`result-value`/`result-message`; `throw` внутри тела перевыбрасывается после закрытия. `each-line` явно повторяет тот же протокол open/catch/close. `or-else` распаковывает option после `null`-проверки:
-
-```lisp
-(let ((line (read-line h)))
-  (if (null line) nil (funcall f (or-else line ""))))
-```
-
-CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разбора строк используйте `string-split`/`substr`, для данных — `tablet`. Дата и время теперь есть — это модуль `datetime` (§15.18). Вызов `with-file` не менялся: `defmacro` — единственное место, где параметры по-прежнему записываются позиционно (гл. 12).
-
-> 🐍 `with-file` ≈ `with open(path, mode) as f:`, только это макрос, раскрывающийся в `let` + `catch-error`, а не контекстный менеджер рантайма.
-
-## 15.4 Глобальные примитивы: строки, приведения, типы
-
-Часть API — не Lisp-код, а встроенные примитивы рантайма. К ним относятся `map`/`filter`/`reduce`, `substr`, все `string-*`, математика (`sqrt`, `pow`, `exp`, `log`, `sin`, `cos`, `tanh`, `atan`), `command-line-args`, файловые примитивы, `save-image`/`load-image`, `save-weights`/`load-weights`, `future`/`await`, `eval`, `macroexpand*`, `throw`/`catch-error`.
-
-Приведения всегда возвращают option — это честная замена «тихому» приведению Python:
-
-```lisp
-(to-fixnum "42")     ; → 42
-(to-fixnum "4.5")    ; → nil
-(to-flonum "2.5")    ; → 2.5
-(to-string 42)       ; → "42"
-(or-else (to-fixnum "x") 0)   ; → 0
-```
-
-`type-of` печатает **uppercase-имена**:
-
-| Значение | `type-of` | Python `type(x).__name__` |
-|---|---|---|
-| `42` | `INT` | `int` |
-| `3.14` | `FLOAT` | `float` |
-| `"hi"` | `STRING` | `str` |
-| `'sym` | `SYMBOL` | (нет аналога) |
-| `#\a` | `CHAR` | (нет аналога) |
-| `t` / `nil` | `BOOL` / `NIL` | `bool` / `NoneType` |
-| `(1 2 3)` | `LIST` | `list` |
-| `(tensor ((1.0)))` | `TENSOR` | `numpy.ndarray` |
-| `(lambda …)` / `(defun …)` | `FUNCTION` | `function` |
-| `(pt 1 2)` | `STRUCT` | `class` instance |
-| `(read-from-string "(1 2)")` | `LIST` | `ast.parse(...)` (данные-форма) |
-
-> 🐍 В Python имена типов lowercase; здесь они интернируются в верхний регистр. `type-of` — диагностика, а не замена статической типизации: типы известны на этапе проверки.
+> 🐍 `find` ≈ `next(filter(p, xs), None)`, `position` ≈ `next(i for i,x in enumerate(xs) if p(x))` с `None` вместо `StopIteration`, `take/drop-while` ≈ `itertools.takewhile/dropwhile`, `zip-with` ≈ `map(f, xs, ys)`.
 
 ## 15.5 test — утверждения
 
@@ -185,9 +155,9 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 
 `assert-flonum` сравнивает с допуском, `assert-equal` — структурно через `equal`, `assert-throws` требует, чтобы вызов бросил. Упавший `assert` **прерывает прогон** через `throw` — возврат `nil` ничего не защитил бы. Сообщение содержит и ожидаемое, и фактическое значение, потому что бэктрейс знает только место вызова.
 
-> 🐍 `assert-fixnum` ≈ `assert a == b, f"expected {b}, got {a}"`; `assert-throws` ≈ `pytest.raises`. `run-tests`/`pytest` в релизе нет, прогон тестов — внешний (`zig build test`).
+> 🐍 `assert-fixnum` ≈ `assert a == b, f"expected {b}, got {a}"`; `assert-throws` ≈ `pytest.raises`. `run-tests`/`pytest` в релизе нет, прогон тестов — внешний (полный тестовый прогон).
 
-В 0.20.4 тесты есть **на каждую экспортируемую функцию** `tablet`, `ml`, `dl`, `symbolic`, `neuro`, `argparse`, `io`, `string`, `collections`. Всего `zig build test` прогоняет **1233 тестов** (1232 именных `test "…"` плюс один анонимный блок в `src/tests.zig`) на Linux и Windows.
+Тесты есть **на каждую экспортируемую функцию** `tablet`, `ml`, `dl`, `symbolic`, `neuro`, `argparse`, `io`, `string`, `collections`. Всего полный тестовый прогон прогоняет **1288 тестов** на Linux и Windows.
 
 ## 15.6 ml — метрики и подготовка данных
 
@@ -309,33 +279,39 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 
 > 🐍 `diff` ≈ `sympy.diff`, `simplify` ≈ `sympy.simplify`, `unify` ≈ логический вывод с унификацией; только термы — те же самые S-выражения, что и код программы.
 
-## 15.9 neuro — мост терм → тензор
+## 15.9 argparse — аргументы командной строки
 
-Три экспорта: макрос `term`, функция `term->code` и `term-problem`.
+Примитив `(command-line-args)` → `(:list :string)`; первый элемент — путь скрипта (argv[0]), список непуст. Флаги интерпретатора разбираются только до имени скрипта; всё после — program args, включая `--foo`.
+
+Модуль `argparse` — **сканер, а не парсер с словарём опций**: приложение само решает, какие опции существуют и как преобразовать значения. Имена передаются без дефисов: `"verbose"` соответствует `--verbose` и `-verbose`.
 
 ```lisp
-(import neuro)
+(import argparse)
 
-(defun f ((x . (:tensor :f32 (4))))
-  ((term '(+ (sin x) (* x x)) '(x)) . (:tensor :f32 (4))))
-
-(defvar c ((param (tensor (2.0))) . (:tensor :f32 (1))))
-(defgraph sq ((c . (:tensor :f32 (1))) (x . (:tensor :f32 (4))))
-  ((term '(tsum (* c (* x x))) '(c x)) . :flonum))   ; grad! заполнит grad-of c
+(print (command-line-args))
+(print (flag? (command-line-args) "verbose"))
+(print (option-value (command-line-args) "name"))
+(print (positionals (command-line-args) (list "name")))
 ```
 
-| Возможность | Что транслируется |
-|---|---|
-| Арифметика | n-арные `+ - * /`, унарный `-`; скаляры идут broadcast |
-| Матрицы | `matmul`, `transpose` |
-| Унарные | `sin cos tanh exp log sqrt relu atan`, `softmax` |
-| Свёртки | `tsum tmean tmax` |
-| Формо-сохраняющие ops | `ones-like`, `tmax-mask`, `relu-mask`, `reshape-like`, `reshape` |
-| Степень | `^ n` → произведение; `n=0` → `1.0`, `n<0` → `(/ 1.0 (* …))`; составное основание связывается один раз через `let` |
+```bash
+$ qualisp args.qlsp --verbose --name lena input.txt
+(args.qlsp --verbose --name lena input.txt)
+t
+lena
+(input.txt)
+```
 
-Оба аргумента `term` обязаны быть **литералами**: макрос раскрывается до типизации. `term->code` — то же над значением `:syntax`. Переменные обязаны быть перечислены в `vars`: глобал в графе — константа без градиента. Проверка отделена от генерации: `term-problem` возвращает первое сообщение, не бросая; `term->code` бросает ровно один раз — иначе после `throw` вторичная диагностика («unsupported atom 1» вместо «unknown variable Y»). Один терм годится и для eager-функции, и для `defgraph` (в том числе в ветках `ns-if`), и для сверки аналитического `diff` с autograd — см. гл. 17.
+| Экспорт | Контракт | Python |
+|---|---|---|
+| `flag?` | есть ли `--name` или `-name` | `('--name' in sys.argv)` |
+| `option-value` | `--name value` или `--name=value`, иначе `nil` | ручной разбор `sys.argv` |
+| `require-option` | то же, но absence — `throw` | `parser.error` |
+| `positionals` | всё после argv[0], кроме опций и их значений; список `value-options` обязателен | `[a for a in argv[1:] if not a.startswith('-')]` |
 
-> 🐍 Это как `sympy.lambdify`, только результатом является statically типизированный код над тензорами, который можно сразу трассировать в `defgraph`.
+Без явного списка `value-options` сканер не отличит `--out x.txt` (значение) от `--verbose input.txt` (позиционный аргумент).
+
+> 🐍 Это не `argparse.ArgumentParser` с автогенерацией `--help`, а скорее `sys.argv` + несколько аккуратных хелперов: конфигурации нет, типы не конвертируются, зато статические типы известны заранее.
 
 ## 15.10 tablet — таблица данных
 
@@ -366,7 +342,230 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 
 > 🐍 `tablet` ≈ `pandas.DataFrame`, но только с колонками `:f32` (гетерогенные dtype потребовали бы sum-типов) и без индекса — вместо него позиция строки.
 
-## 15.11 import и import-from
+## 15.11 io — файлы и потоки
+
+Уровень примитивов (работают без импорта):
+
+| Примитив | Результат | Python |
+|---|---|---|
+| `(read-file path)` | `:string` | `open(p).read()` |
+| `(write-file path text)` | `:nil` | `open(p,'w').write(s)` |
+| `(append-file path text)` | `:nil` | `open(p,'a').write(s)` |
+| `(file-exists? path)` | `:bool` | `os.path.exists(p)` |
+| `(open-file path mode)` | `:fixnum`-хэндл (`#\r`, `#\w`, `#\a`) | `os.open` |
+| `(read-line h)` | `(:option :string)` | `f.readline()` |
+| `(read-all h)`, `(write-string h s)`, `(write-line h s)`, `(close-file h)` | потоковый ввод-вывод | `read`/`write`/`close` |
+
+Хэндлы — токены поверх файлового дескриптора; чтение буферизовано, закрытие идемпотентно, незакрытые хэндлы закрываются при teardown. Ошибки файловой системы — runtime-ошибки и ловятся обычным `catch-error`.
+
+Модуль `io` добавляет построчные helper'ы и макрос:
+
+```lisp
+(import io)
+
+(write-file "/tmp/t.txt" "a\nb\n")       ; → nil
+(read-file "/tmp/t.txt")                 ; → "a\nb\n"
+(read-lines "/tmp/t.txt")                ; → ("a" "b") — хвостовая пустая убрана
+(write-lines "/tmp/out.txt" (list "a" "b"))
+
+;; потоковый хэндл с гарантированным закрытием
+(print (with-file (f "/tmp/t.txt" #\r) (read-line f)))  ; → "a"
+(each-line "/tmp/t.txt" (lambda ((s . :string)) (print s) t))  ; → nil
+```
+
+`(with-file (name path mode) body...)` — **макрос**: тело остаётся обычным кодом, файл закрывается и на успехе, и на `throw`. Внутри используется `catch-error` + `result-ok?`/`result-value`/`result-message`; `throw` внутри тела перевыбрасывается после закрытия. `each-line` явно повторяет тот же протокол open/catch/close. `or-else` распаковывает option после `null`-проверки:
+
+```lisp
+(let ((line (read-line h)))
+  (if (null line) nil (funcall f (or-else line ""))))
+```
+
+CSV, regex и аудио в stdlib **не входят**: для разбора строк используйте `string-split`/`substr`, для данных — `tablet`. Дата и время теперь есть — это модуль `datetime` (§15.18). Вызов `with-file` не менялся: `defmacro` — единственное место, где параметры по-прежнему записываются позиционно (гл. 12).
+
+> 🐍 `with-file` ≈ `with open(path, mode) as f:`, только это макрос, раскрывающийся в `let` + `catch-error`, а не контекстный менеджер рантайма.
+
+## 15.12 datetime — UTC, ISO-8601 и таймеры
+
+`datetime` — один из 18 встроенных модулей. Он грузится лениво: `(import datetime)`, как и у остальных модулей, кроме prelude `core`/`error`. Время берётся из системных часов одинаково на Linux и Windows: `(now)` и `(now-ms)` — epoch UTC в секундах/мс (`:fixnum`), `(monotonic-ns)` — монотонные часы для интервалов, `(sleep-ms n)` — пауза (`:fixnum → :nil`).
+
+```lisp
+(import datetime)
+
+(epoch->utc 0)          ; → #<DATETIME::UTC-DATETIME 1970 1 1 0 0 0>
+(utc->epoch (epoch->utc 0))  ; → 0
+(iso-utc 0)             ; → "1970-01-01T00:00:00Z"
+(iso-utc-date 0)        ; → "1970-01-01"
+(parse-iso-utc "1970-01-01T00:00:00Z")  ; → 0
+(seconds->hms 3661)     ; → (1 1 1)
+(now-iso)               ; → "2026-11-22T20:44:22Z" — живое время
+(timer-elapsed-ms (timer-start))  ; → 0
+(elapsed (+ 1 2))       ; печатает "elapsed: 0 ms", возвращает 3
+```
+
+Экспорт модуля: `utc-datetime epoch->utc utc->epoch iso-utc iso-utc-date parse-iso-utc now-iso seconds->hms timer-start timer-elapsed-ms elapsed-ms elapsed div-floor pad`.
+
+| Экспорт | Контракт | Что делает |
+|---|---|---|
+| `utc-datetime` | `(year month day hour minute second)` — все `:fixnum` | структура UTC-даты |
+| `epoch->utc`, `utc->epoch` | `:fixnum ↔ (:struct utc-datetime)` | алгоритм Хиннанта (`civil_from_days`/`days_from_civil`); даты до 1970 работают |
+| `iso-utc`, `iso-utc-date` | `:fixnum → :string` | `YYYY-MM-DDTHH:MM:SSZ` и первые 10 символов |
+| `parse-iso-utc` | `:string → :fixnum` | принимает и дату без времени; ошибки — `throw` с текстами `datetime: timestamp is too short`, `datetime: expected YYYY-MM-DD`, `datetime: expected T after the date`, `datetime: invalid integer in timestamp` |
+| `seconds->hms` | `:fixnum → (:list :fixnum)` | часы/минуты/секунды |
+| `timer-start`, `timer-elapsed-ms`, `elapsed-ms` | `:fixnum`-метка времени, миллисекунды | таймеры на `monotonic-ns` |
+| `elapsed` | макрос | печатает `elapsed: … ms` и возвращает значение формы |
+| `div-floor`, `pad` | `:fixnum :fixnum → :fixnum`, `:string :fixnum → :string` | утилиты (эвклидово деление и ведущие нули) |
+
+Дробное деление в языке всегда даёт flonum, поэтому целое деление в модуле сделано через `to-fixnum` и поправку на отрицательный остаток; `div-floor -7 2` даёт `-4`. `or-else` — **функция, без короткозамыкания**: `(or-else v (throw …))` бросает всегда, поэтому в `parse-int` используется `if` + `null`. Макрос `elapsed` написан в позиционной форме `(defmacro elapsed (expr :syntax) :syntax …)` — это исключение из общего правила парных аннотаций (гл. 12).
+
+Локальное время и таймзоны в v1 не входят: все функции работают в UTC. В `stdlib` шесть именных тестов: epoch zero, leap years, ISO roundtrip, ISO errors, time splits and timers, primitives typed.
+
+> 🐍 `epoch->utc`/`utc->epoch` ≈ `datetime.datetime.utcfromtimestamp` и `.timestamp()`, `iso-utc` ≈ `.strftime("%Y-%m-%dT%H:%M:%SZ")`, а `timer-elapsed-ms` ≈ `time.monotonic()` с разницей в миллисекундах; таймзоны и `localtime()` пока не поддерживаются.
+
+## 15.13 neuro — мост терм → тензор
+
+Три экспорта: макрос `term`, функция `term->code` и `term-problem`.
+
+```lisp
+(import neuro)
+
+(defun f ((x . (:tensor :f32 (4))))
+  ((term '(+ (sin x) (* x x)) '(x)) . (:tensor :f32 (4))))
+
+(defvar c ((param (tensor (2.0))) . (:tensor :f32 (1))))
+(defgraph sq ((c . (:tensor :f32 (1))) (x . (:tensor :f32 (4))))
+  ((term '(tsum (* c (* x x))) '(c x)) . :flonum))   ; grad! заполнит grad-of c
+```
+
+| Возможность | Что транслируется |
+|---|---|
+| Арифметика | n-арные `+ - * /`, унарный `-`; скаляры идут broadcast |
+| Матрицы | `matmul`, `transpose` |
+| Унарные | `sin cos tanh exp log sqrt relu atan`, `softmax` |
+| Свёртки | `tsum tmean tmax` |
+| Формо-сохраняющие ops | `ones-like`, `tmax-mask`, `relu-mask`, `reshape-like`, `reshape` |
+| Степень | `^ n` → произведение; `n=0` → `1.0`, `n<0` → `(/ 1.0 (* …))`; составное основание связывается один раз через `let` |
+
+Оба аргумента `term` обязаны быть **литералами**: макрос раскрывается до типизации. `term->code` — то же над значением `:syntax`. Переменные обязаны быть перечислены в `vars`: глобал в графе — константа без градиента. Проверка отделена от генерации: `term-problem` возвращает первое сообщение, не бросая; `term->code` бросает ровно один раз — иначе после `throw` вторичная диагностика («unsupported atom 1» вместо «unknown variable Y»). Один терм годится и для eager-функции, и для `defgraph` (в том числе в ветках `ns-if`), и для сверки аналитического `diff` с autograd — см. гл. 17.
+
+> 🐍 Это как `sympy.lambdify`, только результатом является statically типизированный код над тензорами, который можно сразу трассировать в `defgraph`.
+
+## 15.14 canon — канонический вид и digest
+
+`canon` — два экспорта:
+
+```lisp
+(import canon)
+
+(canonical value)  ; → :string, стабильное каноническое представление
+(digest value)     ; → :string, SHA-256 от canonical, lowercase hex
+```
+
+`canonical` вызывает примитив `write-canonical`. Для ADT это `(TYPE CTOR field...)`, для модульного типа — `((MODULE TYPE) CTOR ...)`. Представление не зависит от адресов и порядка хеш-таблиц, поэтому `digest` годится как content-addressed ключ. `write-canonical` отвергает mutable-структуры, функции, тензоры, future, result и указатели; для них канонического представления нет. Обычный `write-to-string` при этом остаётся отладочным и печатает ADT как `#<%ADT::...>`.
+
+> 🐍 `canonical` — это не `repr`: цель не показать объект, а получить одинаковую строку для структурно равных значений. `digest` ≈ `hashlib.sha256(repr(x).encode()).hexdigest()`, только `repr` здесь детерминированный.
+
+## 15.15 fol — логика первого порядка
+
+`fol` строит термы и формулы как обычные S-выражения с тегами `:syntax`. Конструкторы: `fol-sort-bool`, `fol-sort-num`, `fol-sort-name`, `fol-sort-arrow`, `fol-var`, `fol-const`, `fol-app`, `fol-atom`, `fol-not`, `fol-and`, `fol-or`, `fol-implies`, `fol-forall`, `fol-exists`. Предикаты и аксессоры (`fol-var?`, `fol-app-fn`, `fol-quant-body`, …) разбирают эти теги.
+
+```lisp
+(import fol)
+
+(fol-forall 'x (fol-sort-num)
+  (fol-implies (fol-atom 'positive (list (fol-var 'x)))
+               (fol-atom 'nonnegative (list (fol-var 'x)))))
+```
+
+`fol-free` возвращает свободные переменные, `fol-subst` делает capture-avoiding-подстановку и переименовывает связанные переменные через `gensym`. Это представление и нормализация, а не решатель: доказательств, унификации и SMT-интеграции в модуле нет.
+
+> 🐍 Похоже на `sympy.logic` только по идее: здесь нет автоматического вывода, зато формула остаётся данными, которые можно печатать, хешировать и сравнивать.
+
+## 15.16 json — JSON поверх `:syntax`
+
+`json` — два экспорта: `json-decode` и `json-encode`.
+
+```lisp
+(import json)
+
+(json-decode "{\"a\":[1,true,null]}")
+; → (:OBJECT ("a" . (1 t :NULL)))
+
+(json-encode '(:OBJECT ("a" . (1 t :NULL))))
+; → "{\"a\":[1,true,null]}"
+```
+
+Отображение: `null` → `:NULL`, `true` → `t`, `false` → `nil`, массивы → списки, объекты → `(:OBJECT (key . value) ...)`. Пустой массив — `(:ARRAY)`, пустой объект — `(:OBJECT)`. Ошибка разбора бросает исключение с текстом парсера; схемы и автоматического приведения к структурам нет.
+
+> 🐍 `json-decode` ≈ `json.loads`, но результат — S-выражение, а не `dict`; `json-encode` принимает те же теги, поэтому round-trip предсказуем.
+
+## 15.17 log — уровни и stderr
+
+`log` задаёт уровень через `*log-level*` (0..3, по умолчанию 1) и функции `log-debug`, `log-info`, `log-warn`, `log-error`. `set-log-level!` меняет уровень, `log-enabled?` проверяет, пройдёт ли сообщение. Формат строки — `TIMESTAMP LEVEL message`, вывод в stderr.
+
+```lisp
+(import log)
+
+(set-log-level! 2)
+(log-info "это не напечатается")
+(log-warn "а это — да")
+```
+
+Уровни: 0 DEBUG, 1 INFO, 2 WARN, 3 ERROR. Это не замена структурированному логированию: полей, JSON-формата и обработчиков нет.
+
+> 🐍 `log` ≈ минимальный `logging` с одним StreamHandler в stderr; `set-log-level!` ≈ `logging.getLogger().setLevel(...)`.
+
+## 15.18 fs — пути, окружение и файлы
+
+`fs` — 11 экспортов: `path-join`, `path-dirname`, `path-basename`, `path-extension`, `path-without-extension`, `get-env`, `dir-list`, `create-dir`, `delete-path`, `move-path`, `size-of`.
+
+```lisp
+(import fs)
+
+(path-join "a" "b")        ; → "a/b"
+(path-extension "x.tar.gz") ; → ".gz"
+(path-without-extension "x.tar.gz") ; → "x.tar"
+(get-env "HOME")           ; → (:option :string)
+(dir-list ".")             ; → (:option (:list :string))
+(size-of "README.md")      ; → (:option :fixnum)
+```
+
+`create-dir`, `delete-path` и `move-path` возвращают `:bool`; `get-env`, `dir-list` и `size-of` — `:option`, потому что отсутствие значения или файла не является ошибкой. Под капотом — примитивы `getenv`, `list-dir`, `make-dir`, `remove-path`, `rename-path`, `file-size`; для вывода в stderr есть `eprint`.
+
+> 🐍 `fs` ≈ `pathlib` + `os.environ` + `shutil`, но без рекурсивного обхода, glob и временных файлов. Ошибки платформы возвращаются как `nil`/`:option`, а не бросаются автоматически.
+
+## 15.19 Глобальные примитивы: строки, приведения, типы
+
+Часть API — не Lisp-код, а встроенные примитивы рантайма. К ним относятся `map`/`filter`/`reduce`, `substr`, все `string-*`, математика (`sqrt`, `pow`, `exp`, `log`, `sin`, `cos`, `tanh`, `atan`), `command-line-args`, файловые примитивы, `save-image`/`load-image`, `save-weights`/`load-weights`, `future`/`await`, `eval`, `macroexpand*`, `throw`/`catch-error`.
+
+Приведения всегда возвращают option — это честная замена «тихому» приведению Python:
+
+```lisp
+(to-fixnum "42")     ; → 42
+(to-fixnum "4.5")    ; → nil
+(to-flonum "2.5")    ; → 2.5
+(to-string 42)       ; → "42"
+(or-else (to-fixnum "x") 0)   ; → 0
+```
+
+`type-of` печатает **uppercase-имена**:
+
+| Значение | `type-of` | Python `type(x).__name__` |
+|---|---|---|
+| `42` | `INT` | `int` |
+| `3.14` | `FLOAT` | `float` |
+| `"hi"` | `STRING` | `str` |
+| `'sym` | `SYMBOL` | (нет аналога) |
+| `#\a` | `CHAR` | (нет аналога) |
+| `t` / `nil` | `BOOL` / `NIL` | `bool` / `NoneType` |
+| `(1 2 3)` | `LIST` | `list` |
+| `(tensor ((1.0)))` | `TENSOR` | `numpy.ndarray` |
+| `(lambda …)` / `(defun …)` | `FUNCTION` | `function` |
+| `(pt 1 2)` | `STRUCT` | `class` instance |
+| `(read-from-string "(1 2)")` | `LIST` | `ast.parse(...)` (данные-форма) |
+
+> 🐍 В Python имена типов lowercase; здесь они интернируются в верхний регистр. `type-of` — диагностика, а не замена статической типизации: типы известны на этапе проверки.
+
+## 15.20 import и import-from
 
 ```lisp
 (import ml)                 ; → ML — все публичные экспорты модуля
@@ -388,7 +587,7 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 
 > 🐍 `(import m)` ≈ `import m`, `(import-from m (a))` ≈ `from m import a`. Отличие: приватные имена недостижимы на практике, а модуль — не объект first-class, его нельзя присвоить переменной.
 
-## 15.12 Приватные имена, экспорты-алиасы, ImportConflict
+## 15.21 Приватные имена, экспорты-алиасы, ImportConflict
 
 Всё, что модуль определяет, живёт под **недостижимым из исходника id**: обратиться к приватному имени через `module/name` или как к глобалу нельзя — это подтверждается на практике: `(symbolic/diff …)` → `unknown function SYMBOLIC/DIFF`, хотя `(import symbolic)` делает `diff` доступным.
 
@@ -401,7 +600,7 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 
 > 🐍 Ближе всего `from m import a as b` и `_private`-соглашение, только приватность здесь обеспечивается не соглашением, а недостижимостью идентификатора; конфликт — жёсткая ошибка импорта, а не перезапись.
 
-## 15.13 Ошибки и бектрейс
+## 15.22 Ошибки и бектрейс
 
 Ошибки — значения `(:result T)` (`ok T | err Error`) плюс примитивы `throw : :a → :never` и `catch-error : (:func () T) → (:result T)`. `try` как форма в бинаре недоступна (`unknown function TRY`); рабочий путь — `catch-error` + `result-ok?`/`result-value`/`result-message`, а для разбора неудачи — `result-error` и `format-error`.
 
@@ -456,11 +655,11 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 | `line` | номер строки | `lineno` |
 | `form` | форма, вычислявшаяся в кадре | `line` (текст, а не AST) |
 
-Порядок кадров — oldest → newest. Кадр из JIT-кода несёт **мастер-форму** вызываемого: нативная страница — выбрасываемый кэш S-выражения. Хвостовые вызовы (TCO) схлопывают кадры: хвостовой цикл даёт один кадр независимо от глубины — это контракт, а не потеря информации. Поэтому в демо `examples/error-demo.qlsp` функции `middle`/`outer` намеренно не хвостовые — иначе в трейсе не было бы нескольких кадров.
+Порядок кадров — oldest → newest. Кадр из JIT-кода несёт **мастер-форму** вызываемого: нативная страница — выбрасываемый кэш S-выражения. Хвостовые вызовы (TCO) схлопывают кадры: хвостовой цикл даёт один кадр независимо от глубины — это контракт, а не потеря информации. Поэтому в демо `error-demo.qlsp` функции `middle`/`outer` намеренно не хвостовые — иначе в трейсе не было бы нескольких кадров.
 
 > 🐍 `traceback.extract_tb(e.__traceback__)` отдаёт `FrameSummary(filename, lineno, name, line)`; Qualisp-кадр вместо текста строки хранит саму форму, а схлопывание хвостовых кадров — семантика Scheme, в Python её нет. `error-kind` и `error-of?` заменяют разбор текста исключения вручную.
 
-## 15.14 Загрузка модулей: лениво и идемпотентно
+## 15.23 Загрузка модулей: лениво и идемпотентно
 
 Загрузчик раскрывает макросы модуля **до проверки** — поэтому модуль может пользоваться своими макросами (это опровергает распространённый комментарий в `io.qlsp`, но подтверждено поведением загрузчика и test-only `probe.qlsp`). Тело `defgraph`/`defuse` тоже раскрывает макросы и клонируется в world, иначе тело `defuse` висело бы на scratch.
 
@@ -472,15 +671,15 @@ CSV, regex и аудио в stdlib 0.20.4 **не входят**: для разб
 - каталог `--path` сканируется лексикографически; `QUALISP_PATH` разделяется разделителем путей ОС;
 - `qualisp.lock` (флаг `--lock`, env `QUALISP_LOCK`, автопоиск рядом со скриптом) проверяет SHA-256, имя и версию всех пакетов до применения; при активном lock поисковые пути и соседний edge-`stdlib.qlsl` не используются;
 - `core` и `error` — предустановленный prelude, остальные требуют явного импорта;
-- в edge-сборке (`-Dembed-stdlib=false`) встроены только `core`+`error`; остальные 16 модулей ищутся в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в пакете, переданном `--package`;
-- явного `MODULE`-заголовка с описью зависимостей в 0.20.4 нет — зависимости модуля определяются его телом;
+- в edge-сборке (edge-профиль) встроены только `core`+`error`; остальные 16 модулей ищутся в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в пакете, переданном `--package`;
+- явного `MODULE`-заголовка с описью зависимостей нет — зависимости модуля определяются его телом;
 - `macroexpand-all` раскрывает рекурсивно, не заходя в `quote`.
 
 CLI раннера: `qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--path <dir>] [--lock <file>] [--no-lock] [script.qlsp [args…]]`; `--package` и `--path` можно повторять. Флаги интерпретатора разбираются только до имени скрипта, всё после — program args (`command-line-args`). Файловый раннер не печатает результат последней формы — только явный `print`.
 
 > 🐍 Как импорт Python: тело модуля исполняется при первом импорте, дальше — из `sys.modules`; только зависимости здесь не описываются заголовком, а выводятся из самого кода.
 
-## 15.15 Сводка модулей
+## 15.24 Сводка модулей
 
 | Модуль | Назначение | Python-аналог |
 |---|---|---|
@@ -504,198 +703,3 @@ CLI раннера: `qualisp [--trace <file.json>] [--package <pkg.qlsl>] [--pat
 | `fs` | пути, окружение, каталоги, файловые операции | `pathlib` + `os` |
 
 Итого 18. `probe.qlsp` и `typepairs_probe.qlsp` — test-only фикстуры, не модули.
-
-## 15.16 collections — свёртки и поиск по спискам
-
-`collections` — 14 экспортов. Важное ограничение языка: `cdr` от `(:list T)` даёт `(:option (:list T))`, поэтому обход списков сделан рекурсией **по индексу** через `nth` ( `(nth список индекс)` ), а не по cons-цепочке. Там, где результат может опустеть, тип — `(:option …)`, потому что пустого списка в языке нет.
-
-```lisp
-(import collections)
-
-(sum (list 1 2 3))                ; → 6
-(keep-positive (list -1 2 3))     ; → (2 3); всё отрицательное → nil
-(any (lambda ((x . :fixnum)) (> x 2)) (list 1 2 3))   ; → t
-(all (lambda ((x . :fixnum)) (> x 0)) (list 1 2 3))   ; → t
-(count-if (lambda ((x . :fixnum)) (> x 1)) (list 1 2 3)) ; → 2
-(last (list 1 2 3))               ; → 3
-(range 5)                         ; → (0 1 2 3 4); n ≤ 0 → nil
-(member? 2 (list 1 2 3))          ; → t
-(find (lambda ((x . :fixnum)) (> x 2)) (list 1 2 3))  ; → 3
-(position (lambda ((x . :fixnum)) (= x 2)) (list 1 2 3)) ; → 1
-(take-while (lambda ((x . :fixnum)) (< x 3)) (list 1 2 3)) ; → (1 2)
-(drop-while (lambda ((x . :fixnum)) (< x 3)) (list 1 2 3)) ; → (3)
-(unique (list 1 2 1 3))           ; → (1 2 3) — порядок сохранён
-(zip-with (lambda ((a . :fixnum) (b . :fixnum)) (+ a b)) (list 1 2) (list 10 20)) ; → (11 22)
-```
-
-| Экспорт | Сигнатура (упрощённо) | Заметка |
-|---|---|---|
-| `sum` | `(:list :fixnum) → :fixnum` | `reduce` с нулём |
-| `keep-positive` | `(:list :fixnum) → (:option (:list :fixnum))` | пустой результат — `nil` |
-| `any`, `all`, `count-if` | предикат + список | `reduce` + `or`/`and` |
-| `last` | `(:list :a) → :a` | `car (reverse xs)` |
-| `range` | `:fixnum → (:option (:list :fixnum))` | `0..n-1` |
-| `find`, `position` | предикат + список | первый satisfying элемент / его индекс |
-| `take-while`, `drop-while` | предикат + список | option-список |
-| `zip-with` | `f` + два списка | до короче; option-список |
-| `member?` | элемент + option-список | `equal` |
-| `unique` | `(:list :a) → (:list :a)` | первый элемент остаётся всегда |
-
-`map`/`filter`/`reduce` — **глобальные примитивы**, не экспорты `collections`; их колбэки обязаны быть типизированы: `(lambda ((x . :fixnum)) (* x x))`. У `lambda` аннотируются только параметры, тип результата выводится.
-
-> 🐍 `find` ≈ `next(filter(p, xs), None)`, `position` ≈ `next(i for i,x in enumerate(xs) if p(x))` с `None` вместо `StopIteration`, `take/drop-while` ≈ `itertools.takewhile/dropwhile`, `zip-with` ≈ `map(f, xs, ys)`.
-
-## 15.17 argparse — аргументы командной строки
-
-Примитив `(command-line-args)` → `(:list :string)`; первый элемент — путь скрипта (argv[0]), список непуст. Флаги интерпретатора разбираются только до имени скрипта; всё после — program args, включая `--foo`.
-
-Модуль `argparse` — **сканер, а не парсер с словарём опций**: приложение само решает, какие опции существуют и как преобразовать значения. Имена передаются без дефисов: `"verbose"` соответствует `--verbose` и `-verbose`.
-
-```lisp
-(import argparse)
-
-(print (command-line-args))
-(print (flag? (command-line-args) "verbose"))
-(print (option-value (command-line-args) "name"))
-(print (positionals (command-line-args) (list "name")))
-```
-
-```bash
-$ qualisp examples/args.qlsp --verbose --name lena input.txt
-(examples/args.qlsp --verbose --name lena input.txt)
-t
-lena
-(input.txt)
-```
-
-| Экспорт | Контракт | Python |
-|---|---|---|
-| `flag?` | есть ли `--name` или `-name` | `('--name' in sys.argv)` |
-| `option-value` | `--name value` или `--name=value`, иначе `nil` | ручной разбор `sys.argv` |
-| `require-option` | то же, но absence — `throw` | `parser.error` |
-| `positionals` | всё после argv[0], кроме опций и их значений; список `value-options` обязателен | `[a for a in argv[1:] if not a.startswith('-')]` |
-
-Без явного списка `value-options` сканер не отличит `--out x.txt` (значение) от `--verbose input.txt` (позиционный аргумент).
-
-> 🐍 Это не `argparse.ArgumentParser` с автогенерацией `--help`, а скорее `sys.argv` + несколько аккуратных хелперов: конфигурации нет, типы не конвертируются, зато статические типы известны заранее.
-
-## 15.18 datetime — UTC, ISO-8601 и таймеры
-
-`datetime` — один из 18 встроенных модулей. Он грузится лениво: `(import datetime)`, как и у остальных модулей, кроме prelude `core`/`error`. Время берётся из примитивов поверх `std.Io.Clock`, одинаково на Linux и Windows: `(now)` и `(now-ms)` — epoch UTC в секундах/мс (`:fixnum`), `(monotonic-ns)` — монотонные часы для интервалов, `(sleep-ms n)` — пауза (`:fixnum → :nil`).
-
-```lisp
-(import datetime)
-
-(epoch->utc 0)          ; → #<DATETIME::UTC-DATETIME 1970 1 1 0 0 0>
-(utc->epoch (epoch->utc 0))  ; → 0
-(iso-utc 0)             ; → "1970-01-01T00:00:00Z"
-(iso-utc-date 0)        ; → "1970-01-01"
-(parse-iso-utc "1970-01-01T00:00:00Z")  ; → 0
-(seconds->hms 3661)     ; → (1 1 1)
-(now-iso)               ; → "2026-11-22T20:44:22Z" — живое время
-(timer-elapsed-ms (timer-start))  ; → 0
-(elapsed (+ 1 2))       ; печатает "elapsed: 0 ms", возвращает 3
-```
-
-Экспорт модуля: `utc-datetime epoch->utc utc->epoch iso-utc iso-utc-date parse-iso-utc now-iso seconds->hms timer-start timer-elapsed-ms elapsed-ms elapsed div-floor pad`.
-
-| Экспорт | Контракт | Что делает |
-|---|---|---|
-| `utc-datetime` | `(year month day hour minute second)` — все `:fixnum` | структура UTC-даты |
-| `epoch->utc`, `utc->epoch` | `:fixnum ↔ (:struct utc-datetime)` | алгоритм Хиннанта (`civil_from_days`/`days_from_civil`); даты до 1970 работают |
-| `iso-utc`, `iso-utc-date` | `:fixnum → :string` | `YYYY-MM-DDTHH:MM:SSZ` и первые 10 символов |
-| `parse-iso-utc` | `:string → :fixnum` | принимает и дату без времени; ошибки — `throw` с текстами `datetime: timestamp is too short`, `datetime: expected YYYY-MM-DD`, `datetime: expected T after the date`, `datetime: invalid integer in timestamp` |
-| `seconds->hms` | `:fixnum → (:list :fixnum)` | часы/минуты/секунды |
-| `timer-start`, `timer-elapsed-ms`, `elapsed-ms` | `:fixnum`-метка времени, миллисекунды | таймеры на `monotonic-ns` |
-| `elapsed` | макрос | печатает `elapsed: … ms` и возвращает значение формы |
-| `div-floor`, `pad` | `:fixnum :fixnum → :fixnum`, `:string :fixnum → :string` | утилиты (эвклидово деление и ведущие нули) |
-
-Дробное деление в языке всегда даёт flonum, поэтому целое деление в модуле сделано через `to-fixnum` и поправку на отрицательный остаток; `div-floor -7 2` даёт `-4`. `or-else` — **функция, без короткозамыкания**: `(or-else v (throw …))` бросает всегда, поэтому в `parse-int` используется `if` + `null`. Макрос `elapsed` написан в позиционной форме `(defmacro elapsed (expr :syntax) :syntax …)` — это исключение из общего правила парных аннотаций (гл. 12).
-
-Локальное время и таймзоны в v1 не входят: все функции работают в UTC. В `src/stdlib_datetime_test.zig` шесть именных тестов: epoch zero, leap years, ISO roundtrip, ISO errors, time splits and timers, primitives typed.
-
-> 🐍 `epoch->utc`/`utc->epoch` ≈ `datetime.datetime.utcfromtimestamp` и `.timestamp()`, `iso-utc` ≈ `.strftime("%Y-%m-%dT%H:%M:%SZ")`, а `timer-elapsed-ms` ≈ `time.monotonic()` с разницей в миллисекундах; таймзоны и `localtime()` пока не поддерживаются.
-
-## 15.19 canon — канонический вид и digest
-
-`canon` — два экспорта:
-
-```lisp
-(import canon)
-
-(canonical value)  ; → :string, стабильное каноническое представление
-(digest value)     ; → :string, SHA-256 от canonical, lowercase hex
-```
-
-`canonical` вызывает примитив `write-canonical`. Для ADT это `(TYPE CTOR field...)`, для модульного типа — `((MODULE TYPE) CTOR ...)`. Представление не зависит от адресов и порядка хеш-таблиц, поэтому `digest` годится как content-addressed ключ. `write-canonical` отвергает mutable-структуры, функции, тензоры, future, result и указатели; для них канонического представления нет. Обычный `write-to-string` при этом остаётся отладочным и печатает ADT как `#<%ADT::...>`.
-
-> 🐍 `canonical` — это не `repr`: цель не показать объект, а получить одинаковую строку для структурно равных значений. `digest` ≈ `hashlib.sha256(repr(x).encode()).hexdigest()`, только `repr` здесь детерминированный.
-
-## 15.20 fol — логика первого порядка
-
-`fol` строит термы и формулы как обычные S-выражения с тегами `:syntax`. Конструкторы: `fol-sort-bool`, `fol-sort-num`, `fol-sort-name`, `fol-sort-arrow`, `fol-var`, `fol-const`, `fol-app`, `fol-atom`, `fol-not`, `fol-and`, `fol-or`, `fol-implies`, `fol-forall`, `fol-exists`. Предикаты и аксессоры (`fol-var?`, `fol-app-fn`, `fol-quant-body`, …) разбирают эти теги.
-
-```lisp
-(import fol)
-
-(fol-forall 'x (fol-sort-num)
-  (fol-implies (fol-atom 'positive (list (fol-var 'x)))
-               (fol-atom 'nonnegative (list (fol-var 'x)))))
-```
-
-`fol-free` возвращает свободные переменные, `fol-subst` делает capture-avoiding-подстановку и переименовывает связанные переменные через `gensym`. Это представление и нормализация, а не решатель: доказательств, унификации и SMT-интеграции в модуле нет.
-
-> 🐍 Похоже на `sympy.logic` только по идее: здесь нет автоматического вывода, зато формула остаётся данными, которые можно печатать, хешировать и сравнивать.
-
-## 15.21 json — JSON поверх `:syntax`
-
-`json` — два экспорта: `json-decode` и `json-encode`.
-
-```lisp
-(import json)
-
-(json-decode "{\"a\":[1,true,null]}")
-; → (:OBJECT ("a" . (1 t :NULL)))
-
-(json-encode '(:OBJECT ("a" . (1 t :NULL))))
-; → "{\"a\":[1,true,null]}"
-```
-
-Отображение: `null` → `:NULL`, `true` → `t`, `false` → `nil`, массивы → списки, объекты → `(:OBJECT (key . value) ...)`. Пустой массив — `(:ARRAY)`, пустой объект — `(:OBJECT)`. Ошибка разбора бросает исключение с текстом парсера; схемы и автоматического приведения к структурам нет.
-
-> 🐍 `json-decode` ≈ `json.loads`, но результат — S-выражение, а не `dict`; `json-encode` принимает те же теги, поэтому round-trip предсказуем.
-
-## 15.22 log — уровни и stderr
-
-`log` задаёт уровень через `*log-level*` (0..3, по умолчанию 1) и функции `log-debug`, `log-info`, `log-warn`, `log-error`. `set-log-level!` меняет уровень, `log-enabled?` проверяет, пройдёт ли сообщение. Формат строки — `TIMESTAMP LEVEL message`, вывод в stderr.
-
-```lisp
-(import log)
-
-(set-log-level! 2)
-(log-info "это не напечатается")
-(log-warn "а это — да")
-```
-
-Уровни: 0 DEBUG, 1 INFO, 2 WARN, 3 ERROR. Это не замена структурированному логированию: полей, JSON-формата и обработчиков нет.
-
-> 🐍 `log` ≈ минимальный `logging` с одним StreamHandler в stderr; `set-log-level!` ≈ `logging.getLogger().setLevel(...)`.
-
-## 15.23 fs — пути, окружение и файлы
-
-`fs` — 11 экспортов: `path-join`, `path-dirname`, `path-basename`, `path-extension`, `path-without-extension`, `get-env`, `dir-list`, `create-dir`, `delete-path`, `move-path`, `size-of`.
-
-```lisp
-(import fs)
-
-(path-join "a" "b")        ; → "a/b"
-(path-extension "x.tar.gz") ; → ".gz"
-(path-without-extension "x.tar.gz") ; → "x.tar"
-(get-env "HOME")           ; → (:option :string)
-(dir-list ".")             ; → (:option (:list :string))
-(size-of "README.md")      ; → (:option :fixnum)
-```
-
-`create-dir`, `delete-path` и `move-path` возвращают `:bool`; `get-env`, `dir-list` и `size-of` — `:option`, потому что отсутствие значения или файла не является ошибкой. Под капотом — примитивы `getenv`, `list-dir`, `make-dir`, `remove-path`, `rename-path`, `file-size`; для вывода в stderr есть `eprint`.
-
-> 🐍 `fs` ≈ `pathlib` + `os.environ` + `shutil`, но без рекурсивного обхода, glob и временных файлов. Ошибки платформы возвращаются как `nil`/`:option`, а не бросаются автоматически.

@@ -2,7 +2,7 @@
 
 ## 1.1 Что такое Qualisp
 
-**Qualisp** — статически типизированный Lisp с единственным представлением программы (S-выражение) и JIT copy-and-patch. Реализация написана на Zig; основная платформа — Linux x86-64 SysV с AVX2, Windows x86-64 поддерживается с оговорками. Четыре кита языка:
+**Qualisp** — статически типизированный Lisp с единственным представлением программы (S-выражение) и JIT JIT-компиляция S-выражений. Реализация — один бинарник; основная платформа — Linux x86-64 SysV с AVX2, Windows x86-64 поддерживается с оговорками. Четыре кита языка:
 
 1. **Нативная скорость без отдельного компилятора.** Ни AOT, ни интерпретатора/tree-walk: конвейер `read → macroexpand → typecheck → emit → run`. Тело `defun` компилируется при определении (`emitDefun` строит `FunctionTemplate` с готовым `entry`), top-level форма — сразу. JIT-страница — выбрасываемый кэш, выведенный из S-выражения; мастер-форма хранится в функции и страницу можно пересобрать. Тензорный код трассируется в HLO-граф (`defgraph`) или компилируется в fused-ядро (`defuse`).
 2. **ML — часть языка, не библиотека.** Тензоры с dtype и формой, autograd через `param`/`grad!`/`grad-of` и reverse-mode `grad`, HLO-графы, свёртки/пулинг, NS-маршрутизация, классические метрики — всё в одном бинарнике. В состав входят 18 модулей стандартной библиотеки, включая `error` и `datetime`; обычная сборка вшивает их, edge-профиль выносит 16 модулей в `stdlib.qlsl`. Не нужен `pip install torch numpy sklearn pandas`.
@@ -14,20 +14,20 @@
 ```text
 Исходник → Reader → S-выражения (Cons/атомы)
   → MacroExpander (defmacro, backquote, macroexpand-all)
-  → Typechecker (аннотации, двунаправленный вывод, статические перегрузки)
-  → Emitter → JIT-страницы (copy-and-patch, SysV, W^X) → Runtime
+  → Проверка типов (аннотации, двунаправленный вывод, статические перегрузки)
+  → генератор кода → JIT-страницы (JIT-компиляция S-выражений, SysV, W^X) → Runtime
        ↑
        ├─ defgraph / defuse → HLO-граф (dims + attrs) → ядра AVX2 → grad! / grad-of
        └─ ns-if / ns-band → знаковый спуск → ROBDD-покрытие → роутинг строк
 ```
 
-Никакого второго AST, байткода или обязательного IR: нативный код — выведенный из S-выражений кэш, а HLO-граф — производный одноразовый артефакт, хозяин которого — форма `defgraph` (гл. 10, 20). Готовый граф можно упаковать вместе с модулями в `.qlsl` (`qualisp-pack`), а рантайм — встроить через `libqualisp` или Python-пакет `qualisp` (гл. 16).
+Никакого второго AST, байткода или обязательного IR: нативный код — выведенный из S-выражений кэш, а HLO-граф — производный одноразовый артефакт, хозяин которого — форма `defgraph` (гл. 10, 20). Готовый граф можно упаковать вместе с модулями в `.qlsl` (`qualisp pack`), а рантайм — встроить через `libqualisp` или Python-пакет `qualisp` (гл. 16).
 
 ## 1.2 Почему не Python
 
 | Проблема Python в ML | Решение Qualisp |
 |---|---|
-| GIL и медленный интерпретатор | JIT copy-and-patch: `read → typecheck → emit → run`, нативные страницы без IR и LLVM в рантайме |
+| GIL и медленный интерпретатор | JIT JIT-компиляция S-выражений: `read → typecheck → emit → run`, нативные страницы без IR и LLVM в рантайме |
 | GC-паузы на больших графах объектов | HibLin: линейная память по scope, без GC и без счётчика ссылок (гл. 5) |
 | `torch.compile` — внешняя надстройка | `defgraph`/`defuse` — часть языка: трассировка в граф и компиляция ядер (гл. 10) |
 | Зависимости: `pip`, версии, окружения | Всё в одном бинарнике: JIT и 18 модулей; edge-профиль — бинарь + `stdlib.qlsl`; Python-обёртка — опциональный wheel |
@@ -66,9 +66,9 @@ Python-совместимость — это API, а не стиль: функц
 
 ### HibLin-память
 
-Модель памяти Qualisp — **HibLin** (Hybrid Linear, «гибридная линейная», гл. 5). Данные живут в scope, в котором созданы, и при выходе из него возвращаются в пул; сохранить значение можно явным действием — `defvar` копирует его в stable. Память организована в три пула: `ConsCellPool` (S-выражения, cons-ячейки, замыкания), `StableMemory` (`defvar`, глобалы, веса, JIT-страницы) и `TensorBufferPool` (eager-скретч и буферы HLO-графа). Есть отдельная bump-арена кадров вызова со строгим LIFO; машинный стек поднят до 256 МБ, чтобы исчерпание арены диагностировалось ошибкой, а не падением.
+Модель памяти Qualisp — **HibLin** (Hybrid Linear, «гибридная линейная», гл. 5). Данные живут в scope, в котором созданы, и при выходе из него возвращаются в пул; сохранить значение можно явным действием — `defvar` копирует его в stable. Память организована в три пула: `пул cons-ячеек` (S-выражения, cons-ячейки, замыкания), `стабильная память` (`defvar`, глобалы, веса, JIT-страницы) и `пул тензорных буферов` (eager-скретч и буферы HLO-графа). Есть отдельная арена кадров кадров вызова со строгим LIFO; машинный стек поднят до 256 МБ, чтобы исчерпание арены диагностировалось ошибкой, а не падением.
 
-Замыкание захватывает локальные биндинги копией, глобалы — live; `nil`, `t` и символы бессмертны; `setq` перемещает значение в биндинг, `defvar` копирует в stable, unstable-ссылок из stable нет. GC нет, счётчика ссылок нет, ручного `free` нет; явное удаление имени — `clear`. Циклы в мутабельных stable-структурах не собираются до завершения процесса — осознанная цена отсутствия GC. Запись `set-slot` в stable-структуру и `setq` захваченного биндинга копируют только scratch-часть значения (`Runtime.stabilize`), stable-узлы сохраняют идентичность, а циклы копируются через memo.
+Замыкание захватывает локальные биндинги копией, глобалы — live; `nil`, `t` и символы бессмертны; `setq` перемещает значение в биндинг, `defvar` копирует в stable, unstable-ссылок из stable нет. GC нет, счётчика ссылок нет, ручного `free` нет; явное удаление имени — `clear`. Циклы в мутабельных stable-структурах не собираются до завершения процесса — осознанная цена отсутствия GC. Запись `set-slot` в stable-структуру и `setq` захваченного биндинга копируют только scratch-часть значения (`стабилизация`), stable-узлы сохраняют идентичность, а циклы копируются через memo.
 
 ### Нейросимвольный слой
 
@@ -91,10 +91,10 @@ Python-совместимость — это API, а не стиль: функц
 - Общего `:any`, неявных динамических типов и HM-вывода сигнатур: невыводимый локальный тип — отказ компиляции. Допустим только ранговый wildcard `(:tensor DTYPE :any)`.
 - Динамических перегрузок: перегрузки статические, ключ — `(имя, арность, типы параметров)`; тип результата в ключ не входит, имя с несколькими сигнатурами нельзя использовать как значение без явной аннотации. `abs` — примитив; `min`/`max`/`expt` как перегрузки по-прежнему не существуют.
 - GC и счётчика ссылок: циклы в мутабельных stable-структурах не собираются до завершения процесса.
-- CUDA и встроенного GPU-бэкенда: CPU — устройство 0; ROCm-бэкенд (`backends/rocm`) поставляется отдельным `.qlsl`, работает на gfx906/ROCm 6.3.3 и только с `:f32`. Elementwise, matmul, transpose, reshape, редукции, softmax и backward поддерживаются; `conv2d`/pool/gather/slice/`ns-if` возвращают `DeviceUnsupported`. HLO-страницы компилируются на CPU, на устройстве работает интерпретируемый `exec.runDevice` (гл. 11).
+- CUDA и встроенного GPU-бэкенда: CPU — устройство 0; ROCm-бэкенд (`ROCm-пакет`) поставляется отдельным `.qlsl`, работает на gfx906/ROCm 6.3.3 и только с `:f32`. Elementwise, matmul, transpose, reshape, редукции, softmax и backward поддерживаются; `conv2d`/pool/gather/slice/`ns-if` возвращают `DeviceUnsupported`. HLO-страницы компилируются на CPU, на устройстве работает интерпретируемый исполнение графа на устройстве (гл. 11).
 - Writable views: eager-непрерывные `reshape`/`transpose` дают read-only view; запись через view — ошибка `ReadOnlyView`. `t-slice`/`t-rows`/`t-select-rows`/`t-column` копируют, `t-slice` принимает только статические смещения и длины (гл. 6).
 - Отладчика с точками останова: source map есть и даёт `file:line:col` в ошибках, но step/bt/locals-сервера нет.
-- Реестра пакетов: `.qlsl` собирается `qualisp-pack` и распространяется файлом; `pkg-install`/`qvalent` нет. Поиск задаётся `--path`/`QUALISP_PATH`, воспроизводимость — `qualisp.lock` с SHA-256 (гл. 16). Готового LSP-сервера в релизных ассетах тоже нет: LSP собирается локально, в ассеты входят `qualisp`, `qprof`, wheel и `SHA256SUMS.txt` (гл. 2, 16).
+- Реестра пакетов: `.qlsl` собирается `qualisp pack` и распространяется файлом; `pkg-install`/`qvalent` нет. Поиск задаётся `--path`/`QUALISP_PATH`, воспроизводимость — `qualisp.lock` с SHA-256 (гл. 16). Готового LSP-сервера в релизных ассетах тоже нет: LSP собирается локально, в ассеты входят `qualisp`, `qprof`, wheel и `SHA256SUMS.txt` (гл. 2, 16).
 - Модуля `async`: есть примитивы `future`/`await` и тип `(:future T)`, но модуля с таким именем в stdlib нет.
 - `deftest`/`run-tests`: в модуле `test` есть `assert-fixnum`, `assert-string`, `assert-bool`, `assert-flonum`, `assert-equal` и `assert-throws`, но нет отдельной системы сюит (гл. 15).
 - Межмодульного закрытия ADT: `defadt` и `match-adt` проверяют исчерпываемость и недостижимые ветви, `:sealed` сохраняется, но пока не форсируется между модулями (гл. 13).
@@ -106,23 +106,23 @@ Qualisp — не одна большая функция, а набор подс�
 | Подсистема | Что делает | Глава |
 |---|---|---|
 | Reader и printer | Текст → S-выражения; `quote`/backquote, `read-from-string`/`write-to-string`, печать | 3 |
-| Статический checker | Типы, аннотации, двунаправленный вывод, отказ с диагностикой | 3, 4 |
-| JIT и calling convention | `read → typecheck → emit → run`, copy-and-patch, W^X-страницы, `entry(frame, env, rt, out)`, хвостовые вызовы, raw `:fixnum`/`:flonum`-слоты, инлайн-вызов глобала, ленивый traceback | 20 |
+| Статическая проверка типов | Типы, аннотации, двунаправленный вывод, отказ с диагностикой | 3, 4 |
+| JIT и calling convention | `read → typecheck → emit → run`, JIT-компиляция S-выражений, W^X-страницы, `entry(frame, env, rt, out)`, хвостовые вызовы, raw `:fixnum`/`:flonum`-слоты, инлайн-вызов глобала, ленивый traceback | 20 |
 | Макросы, `:syntax`, `eval` | `defmacro`, `macroexpand-all`, `gensym`, раскрытие до проверки типов; `eval` — единственная граница статики | 3, 12 |
-| Память HibLin | `Store` world/scratch, stable, bump-арена кадров, `TensorBufferPool` для eager и HLO, без GC/RC | 5 |
+| Память HibLin | хранилище world/scratch, stable, арена кадров кадров, `пул тензорных буферов` для eager и HLO, без GC/RC | 5 |
 | Тензоры и autograd | dtype/shape, eager-операции, `:i64`-данные, read-only views, `param`, `grad!`, `grad-of`, parallel-safe ядра | 6, 7 |
 | HLO | `defgraph`, `defuse`, граф с `dims`/`attrs`, batched `matmul`, conv/pool, forward/backward, компиляция ядер, O(n)-backward; reverse-mode `grad` | 7, 10, 14 |
-| Устройства | CPU id 0, `device-register`, `to-device`/`to-cpu`, `t-device`/`t-dtype`/`device-pointer`, ROCm `.qlsl`, `exec.runDevice`, `DeviceUnsupported` | 11 |
+| Устройства | CPU id 0, `device-register`, `to-device`/`to-cpu`, `t-device`/`t-dtype`/`device-pointer`, ROCm `.qlsl`, исполнение графа на устройстве, `DeviceUnsupported` | 11 |
 | ADT и доказательства | `defadt`/`match-adt`, исчерпываемость, `write-canonical`, `sha256`, `canon`, `fol` | 13, 14, 15 |
 | Статические перегрузки | ключ `(имя, арность, типы)`, разрешение на компиляции, диагностика `ambiguous overload`/`no overload matches` | 4, 19 |
 | NS-логика | NS-примитивы, `ns-if`, `ns-band`, знаковый спуск, ROBDD-покрытие, параллельный роутинг строк | 14 |
-| Параллельные ядра | `kernel_pool`, elementwise/map, batched matmul, reshape/transpose, осевые редукции, `softmax`, conv/pool; `QUALISP_SERIAL=1` | 6 |
+| Параллельные ядра | `пул параллельных ядер`, elementwise/map, batched matmul, reshape/transpose, осевые редукции, `softmax`, conv/pool; `QUALISP_SERIAL=1` | 6 |
 | Ошибки и трассировка | модуль `error`, структуры `error`/`call-frame`, категории, `result-error`, `format-error`, печать `#<tag …>` | 3, 15 |
 | Стандартная библиотека | 18 модулей: core, error, string, collections, test, ml, dl, symbolic, argparse, tablet, io, datetime, neuro, canon, fol, json, log, fs; prelude — `core` и `error` | 15 |
-| Пакеты и встраивание | `qualisp-pack` → `.qlsl`, `--package`/`--path`/`QUALISP_PATH`, `qualisp.lock`, edge-профиль `stdlib.qlsl`, `libqualisp` C ABI, Python-пакет `qualisp` | 15, 16 |
+| Пакеты и встраивание | `qualisp pack` → `.qlsl`, `--package`/`--path`/`QUALISP_PATH`, `qualisp.lock`, edge-профиль `stdlib.qlsl`, `libqualisp` C ABI, Python-пакет `qualisp` | 15, 16 |
 | FFI и образы | `ffi-load`/`ffi-defun`, указательные примитивы, QSRD v1/Q2, `save-image`, `save-weights`/`load-weights` | 16, 21 |
 | CLI, REPL, профиль | `qualisp`, REPL с промптом `> `, `--trace`, `--package`, `--path`, `--lock`, `--backend`/`--backend-package`, `graph-info`/`graph-json`/`graph-dot`, `qprof` | 2, 19 |
-| LSP (только исходники) | `libqualisplsp` (analysis-only C ABI), `qualisp-lsp` (Rust), расширение VSCodium; исполняющий `libqualisp` — отдельная библиотека, в wheel/из исходников | 2, 16 |
+| LSP (только исходники) | `библиотека анализатора` (analysis-only C ABI), `qualisp-lsp`, расширение VSCodium; исполняющий `libqualisp` — отдельная библиотека, в wheel/из исходников | 2, 16 |
 
 Свойства, которые из этого следуют:
 
@@ -130,6 +130,6 @@ Qualisp — не одна большая функция, а набор подс�
 - **Никакого GC.** Память освобождается по scope; cons-ячейки и буферы возвращаются в пулы; `clear` отвязывает имя.
 - **CPU по умолчанию, устройства снаружи.** SIMD-ядра AVX2 и параллельные вычислительные ядра; CPU — устройство 0, внешний ROCm-бэкенд подключается отдельным `.qlsl` (гл. 11).
 - **Гомоиконность поверх всего.** `:syntax`, макросы и `eval` работают над кодом как над данными.
-- **Всё в одном бинарнике (обычная сборка).** Стандартная библиотека, checker и JIT-эмиттер внутри `qualisp`; edge-профиль оставляет в бинаре только `core`+`error` и читает `stdlib.qlsl`.
+- **Всё в одном бинарнике (обычная сборка).** Стандартная библиотека, проверка типов и JIT-компилятор внутри `qualisp`; edge-профиль оставляет в бинаре только `core`+`error` и читает `stdlib.qlsl`.
 
 Книга описывает текущую реализацию; язык развивается, и книга будет обновляться.

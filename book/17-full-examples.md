@@ -1,6 +1,6 @@
 # Глава 17. Разбор примеров
 
-В этой главе — рабочие примеры из `examples/` и `bench/` репозитория 0.20.4, разобранные построчно, с Python-эквивалентами. Все они проверены бинарём `qualisp-0.20.4-linux-x86_64`: файлы запускаются как `qualisp examples/<file>.qlsp`, фрагменты — через REPL. Если бинарник собран в edge-профиле (так собраны ассеты 0.20.4), примеры с `import dl`/`import ml` запускаются с `--package stdlib.qlsl` (гл. 2.1). Имена в Qualisp регистронезависимы и интернируются в верхний регистр (`MATMUL`, `PARAM`, `GRAD!`, `TSET!`), но книга пишет их «как в исходнике», в Lisp-идиоме.
+В этой главе — рабочие примеры из репозитория книги, разобранные построчно, с Python-эквивалентами. Все они проверены бинарём `qualisp-0.20.6-linux-x86_64`: файлы запускаются как `qualisp <file>.qlsp`, фрагменты — через REPL. Если бинарник собран в edge-профиле (так собраны ассеты 0.20.6), примеры с `import dl`/`import ml` запускаются с `--package stdlib.qlsl` (гл. 2.1). Имена в Qualisp регистронезависимы и интернируются в верхний регистр (`MATMUL`, `PARAM`, `GRAD!`, `TSET!`), но книга пишет их «как в исходнике», в Lisp-идиоме.
 
 Два контракта, которые видны в примерах и часто спотыкают новичков:
 
@@ -63,7 +63,7 @@
 | `defgraph predict` | отдельный граф без параметра-цели | `compiled = torch.compile(lambda x: x@w+b)` |
 | `(predict xs w b)` | нативный инференс по графу | `compiled(xs)` |
 
-Тензоры-константы записаны как `(tensor ((2.0)))` — скаляр в форме `[1,1]`: broadcast в 0.20.4 считается elementwise, и форма здесь фиксирована заранее. `tref`/`tset!` **не поддерживаются внутри `defgraph`** — они остаются в теле цикла над графом.
+Тензоры-константы записаны как `(tensor ((2.0)))` — скаляр в форме `[1,1]`: broadcast считается elementwise, и форма здесь фиксирована заранее. `tref`/`tset!` **не поддерживаются внутри `defgraph`** — они остаются в теле цикла над графом.
 
 ### Python-эквивалент (PyTorch)
 
@@ -93,7 +93,7 @@ print((xs @ w + b)[0].item(), (xs @ w + b)[7].item())
 
 ## 17.2 XOR: двухслойный MLP
 
-**Задача.** Обучить сеть `2 → 3 (tanh) → 1` решать XOR. Это дословный `examples/xor.qlsp`, проверенный бинарём (5000 эпох, full-batch SGD, `loss ≈ 2e-11`).
+**Задача.** Обучить сеть `2 → 3 (tanh) → 1` решать XOR. Это дословный `xor.qlsp`, проверенный бинарём (5000 эпох, full-batch SGD, `loss ≈ 2e-11`).
 
 ```lisp
 ; XOR 2-3-1 trained with full-batch SGD.
@@ -150,7 +150,7 @@ print((xs @ w + b)[0].item(), (xs @ w + b)[7].item())
 (print (tref y 2 0))
 (print (tref y 3 0))
 
-(print (tref w1 0 0))   ; далее — веса, как в examples/xor.qlsp
+(print (tref w1 0 0))   ; далее — веса, как в xor.qlsp
 (print (tref w1 0 1))
 (print (tref w1 0 2))
 (print (tref w1 1 0))
@@ -228,7 +228,7 @@ print((torch.tanh(x @ w1 + b1) @ w2 + b2).flatten().tolist())
    (write-to-string (load-weights "/tmp/ckpt.qsrd"))  ; → "(7 8)"
    ```
 
-5. **Сверка аналитического градиента.** Возьмите `symbolic/diff` и `neuro/term` — как в `examples/term.qlsp` ниже.
+5. **Сверка аналитического градиента.** Возьмите `symbolic/diff` и `neuro/term` — как в `term.qlsp` ниже.
 
 6. **Tablet вместо ручного среза данных.** `(import tablet)`, `(make-tablet names data)`, методы `where`/`sort-by`/`head` (гл. 15.10).
 
@@ -236,7 +236,7 @@ print((torch.tanh(x @ w1 + b1) @ w2 + b2).flatten().tolist())
 
 NS-логика — не булевы предикаты, а непрерывные level-функции, знак которых равен истинности. Примитивы `ns-grt`/`ns-geq`/`ns-lss`/`ns-leq`/`ns-eq`/`ns-neq`/`ns-and`/`ns-or`/`ns-not` возвращают `:flonum`. `ns-if` — per-sample hard-роутер `[B,K]`: guard'ы покрывают ячейки разбиения ровно один раз, одна общая boundary-ветка по `|atom_j| < eps`, никакого blending.
 
-### ns-if в скомпилированном графе (уменьшенный вариант bench/nsif_graph.qlsp, проверен)
+### ns-if в скомпилированном графе (уменьшенный вариант nsif_graph.qlsp, проверен)
 
 ```lisp
 (defgraph route ((p . (:tensor :f32 (16384 8))) (a0 . (:tensor :f32 (16384)))
@@ -263,30 +263,30 @@ NS-логика — не булевы предикаты, а непрерывн�
 
 В графе `ns-if` трассируется в узел с подграфами ветвей; исполняются только непустые ветки. Backward идёт **только по исполненной ветке**, градиента по решению роутера не существует (`∂H/∂atom = 0` вне поверхности).
 
-Eager-вариант из `bench/nsif_eager.qlsp` отличается только тем, что `ns-if` стоит в обычном `defun` над `(payload x)`; он тоже проверен бинарём.
+Eager-вариант из `nsif_eager` отличается только тем, что `ns-if` стоит в обычном `defun` над `(payload x)`; он тоже проверен бинарём.
 
 ### Остальные бенчмарки
 
 | Файл | Нагрузка | Что показывает |
 |---|---|---|
-| `bench/fib.qlsp` | `fib(27)` × 3 | путь вызова/возврата, TCO не нужен; вывод `589254` |
-| `bench/reduce.qlsp` | 200 × `tsum` по `randn :f32 (16384 8)` | редукции и TensorBufferPool |
-| `bench/matmul.qlsp` | 100 × `matmul` 128×128 | i-k-j + AVX2, пул компиляции графа |
-| `bench/nsif_eager.qlsp` | 65536×8, 4 ведра + boundary, 20 проходов | eager-роутер |
-| `bench/nsif_graph.qlsp` | 16384×8, forward + backward в графе | `Op.ns_if` и backward по исполненной ветке |
+| `fib.qlsp` | `fib(27)` × 3 | путь вызова/возврата, TCO не нужен; вывод `589254` |
+| `reduce.qlsp` | 200 × `tsum` по `randn :f32 (16384 8)` | редукции и пул тензорных буферов |
+| `matmul.qlsp` | 100 × `matmul` 128×128 | i-k-j + AVX2, пул компиляции графа |
+| `nsif_eager` | 65536×8, 4 ведра + boundary, 20 проходов | eager-роутер |
+| `nsif_graph` | 16384×8, forward + backward в графе | узел `ns_if` и backward по исполненной ветке |
 
-В 0.20.3 часть ядер идёт через `kernel_pool` — отдельный пул вычислительных потоков, не путать с пулом компиляции HLO. Потоки создаются лениво на первом достаточно большом вызове (`max(1, min(cpu-1, 8))`), у воркеров нет `Runtime`: вызывающий выделяет буферы и раздаёт непересекающиеся диапазоны. Параллелятся `elementwise`/`map`, batched `matmul` (по строкам результата), `reshape`/`transpose`, `tsum`/`tmean` (8 полос с фиксированным порядком сведения — результат побайтово совпадает с последовательным), строчный broadcast/reduce, `softmax`/`log-softmax` по строкам последней оси, `conv2d`/pooling (forward по батчу; backward — `dx` по батчу и `dw` по выходным каналам), а в NS — `fillBand`, выбор ветки, counting-sort, `gather`/`scatter`. `max` и `argmax` остаются последовательными. Переменная `QUALISP_SERIAL=1` отключает пул полностью.
+В 0.20.3 часть ядер идёт через `пул параллельных ядер` — отдельный пул вычислительных потоков, не путать с пулом компиляции HLO. Потоки создаются лениво на первом достаточно большом вызове (`max(1, min(cpu-1, 8))`), у воркеров нет состояние рантайма: вызывающий выделяет буферы и раздаёт непересекающиеся диапазоны. Параллелятся `elementwise`/`map`, batched `matmul` (по строкам результата), `reshape`/`transpose`, `tsum`/`tmean` (8 полос с фиксированным порядком сведения — результат побайтово совпадает с последовательным), строчный broadcast/reduce, `softmax`/`log-softmax` по строкам последней оси, `conv2d`/pooling (forward по батчу; backward — `dx` по батчу и `dw` по выходным каналам), а в NS — построение масок, выбор ветки, counting-sort, сбор и раздача строк. `max` и `argmax` остаются последовательными. Переменная `QUALISP_SERIAL=1` отключает пул полностью.
 
-Замер A/B (ReleaseFast, 16 ядер, min из 11): matmul 15.9 → 7.6 мс (**2.10×**), ns-if eager 84.9 → 79.0 мс, graph 59.9 → 60.4 мс, reduce 5.1 → 5.7 мс, fib без изменений. Остаток одной нити в ns-if — сами branch-лямбды (4 ветки). Тесты `src/parallel_test.zig` сверяют parallel/serial побайтово.
+Замер A/B (ReleaseFast, 16 ядер, min из 11): matmul 15.9 → 7.6 мс (**2.10×**), ns-if eager 84.9 → 79.0 мс, graph 59.9 → 60.4 мс, reduce 5.1 → 5.7 мс, fib без изменений. Остаток одной нити в ns-if — сами branch-лямбды (4 ветки). Тесты `stdlib` сверяют parallel/serial побайтово.
 
 > 🐍 `ns-if` ≈ `torch.where`, но с жёстким выбором ветви на строку и без смешивания: это скорее `np.select` с проверкой полноты покрытия (ROBDD), у которого есть настоящий backward по выбранной ветке.
 
-## 17.5 examples/args.qlsp — аргументы командной строки
+## 17.5 args.qlsp — аргументы командной строки
 
 ```lisp
 ;; The program's own command line: everything after the script path.
 ;;
-;;   qualisp examples/args.qlsp --verbose --name lena input.txt
+;;   qualisp args.qlsp --verbose --name lena input.txt
 (import argparse)
 
 (print (command-line-args))
@@ -298,8 +298,8 @@ Eager-вариант из `bench/nsif_eager.qlsp` отличается толь�
 Проверенный вывод:
 
 ```text
-$ qualisp examples/args.qlsp --verbose --name lena input.txt
-(examples/args.qlsp --verbose --name lena input.txt)
+$ qualisp args.qlsp --verbose --name lena input.txt
+(args.qlsp --verbose --name lena input.txt)
 t
 lena
 (input.txt)
@@ -309,7 +309,7 @@ lena
 
 > 🐍 `(command-line-args)` ≈ `sys.argv`; `flag?`/`option-value`/`positionals` — аккуратные хелперы поверх него, а не `argparse.ArgumentParser` с автогенерацией `--help`.
 
-## 17.6 examples/term.qlsp — нейросимволический мост
+## 17.6 term.qlsp — нейросимволический мост
 
 Терм — данные: `(term '(...) '(c x y))` раскрывается в код над тензорами. Одно выражение служит трём целям: обучаемому графу, eager-функции и сверке аналитического `diff` с autograd. Проверено бинарём (200 эпох, `c` сходится к `2.0`).
 
@@ -374,14 +374,14 @@ lena
 
 > 🐍 Это мост `sympy → torch` без текстогенерации на стороне пользователя: терм остаётся S-выражением, а раскрытие происходит на этапе макроexpand, до проверки типов.
 
-## 17.7 examples/error-demo.qlsp — структурированные ошибки
+## 17.7 error-demo.qlsp — структурированные ошибки
 
-Демо показывает сообщение, категорию, причину и трейс пойманной ошибки. `error` — prelude, поэтому `(import error)` здесь не нужен. Файл дословно из `examples/error-demo.qlsp` (проверен бинарём 0.20.4):
+Демо показывает сообщение, категорию, причину и трейс пойманной ошибки. `error` — prelude, поэтому `(import error)` здесь не нужен. Файл дословно из `error-demo.qlsp` (проверен бинарём 0.20.4):
 
 ```lisp
 ; Демо структурированных ошибок и трассировки.
 ;
-;   ./zig-out/bin/qualisp examples/error-demo.qlsp
+;   qualisp error-demo.qlsp
 ;
 ; Хвостовые вызовы сворачиваются в один кадр (см. P5v), поэтому middle/outer
 ; ниже намеренно не хвостовые — так в трейсе видно несколько кадров.
@@ -407,7 +407,7 @@ lena
 (print (format-error e))
 ```
 
-Вывод (проверен: `qualisp examples/error-demo.qlsp`, exit 0):
+Вывод (проверен: `qualisp error-demo.qlsp`, exit 0):
 
 ```text
 === сообщение ===
@@ -419,15 +419,15 @@ USER
 === трейс ===
 Error: 42 (user)
   at OUTER
-  at MIDDLE  examples/error-demo.qlsp:15  in (MIDDLE 1)
-  at INNER  examples/error-demo.qlsp:13  in (INNER X)
+  at MIDDLE  error-demo.qlsp:15  in (MIDDLE 1)
+  at INNER  error-demo.qlsp:13  in (INNER X)
 ```
 
 `(throw 42)` даёт `kind = 'user`, `message = "42"` и `cause = 42`; `format-error` печатает кадры от oldest к newest, а тег ошибки `ERROR::ERROR` в отчёт не попадает. У кадра `OUTER` нет места в source map, поэтому он напечатан без `<unknown>:0` — только имя. Если убрать `catch-error` и вызвать `(outer)` напрямую, раннер покажет позицию броска в формате `file:line:col: 42` (в пробе — `unhandled.qlsp:2:31: 42`) и `error: RuntimeError` с exit 1.
 
-## 17.8 examples/lsp-demo.qlsp — демо для редактора
+## 17.8 lsp-demo.qlsp — демо для редактора
 
-Демо для VSCodium/VS Code: оно не печатает ничего интересного (`12`), зато показывает навигацию и диагностику. Файл дословно из `examples/lsp-demo.qlsp`:
+Демо для VSCodium/VS Code: оно не печатает ничего интересного (`12`), зато показывает навигацию и диагностику. Файл дословно из `lsp-demo.qlsp`:
 
 ```lisp
 ; Демо LSP. Откройте файл в VSCodium после `bash tools/lsp/build.sh`.
@@ -448,4 +448,19 @@ Error: 42 (user)
 
 Проверенный вывод раннера: `12`. hover показывает статический тип и исходную форму определения с комментарием над ней, definition по `defun`/`defvar` работает в пределах файла и по зарегистрированным `.qlsp` воркспейса, Outline строится по верхним формам, completion включает локальные имена и экспорты stdlib. Замена `(x . :fixnum)` на `(x :fixnum)` даёт диагностику `defun expects parameters, a result and a body`.
 
-Сервер и расширение собираются **локально**: `bash tools/lsp/build.sh`, затем установка `python3 editors/vscode/package-vsix.py` и `codium --install-extension zig-out/qualisp.vsix --force`. Готового `qualisp-lsp` и VSIX в релизных ассетах 0.20.4 нет (гл. 16.7).
+Сервер и расширение редактора распространяются отдельно от основного релиза; готового `qualisp-lsp` и VSIX в ассетах нет (гл. 16.7).
+
+## 17.9 Бактерия: NS-обучение с визуализацией
+
+Пример `bacteria` — маленький агент на ограниченном поле. У бактерии четыре NS-ветви поведения: `flee`, `hunt`, `inward`, `explore`. Каждая ветвь — отдельная линейная голова; `ns-if` выбирает её по маскам атомов, а Q-значения обновляются через `t-adam-update!`.
+
+Среда:
+
+- одновременно живут меньше трёх NPC;
+- 60% NPC — добыча, 40% — угроза;
+- действие вне поля запрещено;
+- эпизод детерминирован при фиксированном seed.
+
+Отчёт печатает reward, oracle-сравнение, использование всех четырёх ветвей, число выходов за границы, spawn, съеденных и смертей. Тест проверяет, что обучение лучше случайного, oracle > 0.35, задействованы все ветви, действия валидны, а reset повторяет эпизод.
+
+Визуализация `bacteria-viz` записывает детерминированный `frames.json` и открывает HTML-просмотрщик. Страница отдаёт кадры через `window.QualispViz`/`postMessage`; её можно встроить в свой дашборд.

@@ -1,6 +1,6 @@
 # Глава 18. Шпаргалка: Qualisp ↔ Python
 
-Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.20.4 (реализация на Zig). Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
+Быстрый перевод между Qualisp и Python-стеком (NumPy / PyTorch / scikit-learn) применительно к релизу 0.20.6. Имена примитивов в Qualisp интернируются в верхний регистр (`MATMUL`, `TSET!`, `PARAM`, `GRAD!`, `NS-IF`); писать их можно в любом регистре. Типы обязательны: параметры `defun`/`lambda`/`defgraph`/`defuse` пишутся парой `(имя . :тип)`, результат `defun`/`defgraph`/`defuse` — последней формой тела `(expr . :ret)`; у `lambda` результат выводится. `defvar` имеет вид `(name (value . :type))`. Ламбда-литерал не вызывается напрямую — только через `funcall`.
 
 ## 18.0 Гомоиконность
 
@@ -189,7 +189,7 @@ DO даёт точные диагностики: `defun expects parameters, a re
 
 ### Граф, запуск и состояние
 
-`defgraph` — master-форма. Тело исполняется один раз в trace-режиме на нулевых placeholder-тензорах; управление статическое, `tref`/`tset!` в графе не поддерживаются. Вызов компилируется в запуск графа; `grad!` сеет единицы формы выхода и идёт по узлам с конца, читая forward-активации из per-run `TensorBufferPool` — **без replay**, за O(n). Градиенты накапливаются в scratch, для `param`-входов копируются в stable и кладутся в `grad`.
+`defgraph` — master-форма. Тело исполняется один раз в trace-режиме на нулевых placeholder-тензорах; управление статическое, `tref`/`tset!` в графе не поддерживаются. Вызов компилируется в запуск графа; `grad!` сеет единицы формы выхода и идёт по узлам с конца, читая forward-активации из per-run `пул тензорных буферов` — **без replay**, за O(n). Градиенты накапливаются в scratch, для `param`-входов копируются в stable и кладутся в `grad`.
 
 ```lisp
 (defvar w ((param (tensor ((1.0 2.0) (3.0 4.0)))) . (:tensor :f32 (2 2))))
@@ -210,7 +210,7 @@ DO даёт точные диагностики: `defun expects parameters, a re
 (print (diff '(sin x) 'x))                        ;; (COS X)
 ```
 
-> ⚠️ `grad!` работает только с **последним запуском графа в текущей top-level форме** и не проверяет, что аргумент — именно его выход. Отдельного `tape-form`/`grad-accum!`/`zero-grad!`/`clip-grad!`/`sigmoid!` нет, но in-place обновления `sgd-update!`/`adam-update!` существуют и сохраняют `param`-идентичность. Полный обучающий цикл — в `examples/xor.qlsp`: `grad!` → `tset!`/`sgd-update!` по `grad-of` → следующая итерация.
+> ⚠️ `grad!` работает только с **последним запуском графа в текущей top-level форме** и не проверяет, что аргумент — именно его выход. Отдельного `tape-form`/`grad-accum!`/`zero-grad!`/`clip-grad!`/`sigmoid!` нет, но in-place обновления `sgd-update!`/`adam-update!` существуют и сохраняют `param`-идентичность. Полный обучающий цикл — в `xor.qlsp`: `grad!` → `tset!`/`sgd-update!` по `grad-of` → следующая итерация.
 
 ## 18.5 Слои (DL-модель ↔ torch.nn)
 
@@ -360,7 +360,7 @@ QSRD v1/Q2 — бинарный формат с magic `"QSRD"`, u16 major/minor,
 (load-weights "w.qsrd")   ;; → (7 8)
 ```
 
-> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API в 0.20.4 нет: рабочий путь — `save-image`/`save-weights`.
+> 🐍 `pickle` не сохраняет dtype/shape тензоров — QSRD хранит S-выражения, тензоры с dtype и формой, скаляры и состояние в одном файле. Не сериализуются JIT-страницы, скомпилированные графы, планы `ns-if`, `future` и raw-указатели. `qsrd-save`/`qsrd-load` как имен API нет: рабочий путь — `save-image`/`save-weights`.
 
 ## 18.8.2 Аргументы командной строки: `argparse`
 
@@ -401,7 +401,7 @@ JIT использует **unboxed fixnum-локальные** (M3a): слоты
 (sum 10)   ;; 45
 ```
 
-Релиз проверяется `zig build test`: **1233 тестов** на Linux и 1233 на Windows (1232 именных `test "…"` плюс один анонимный блок в `src/tests.zig`).
+Релиз проверяется полный тестовый прогон: **1288 тестов** на Linux и 1288 на Windows.
 
 `--trace` пишет Chrome Trace JSON: события `B`/`E`, микросекунды, `pid=1,tid=1`; инструментированы границы вызовов функций, запуск HLO-графа и фаза `ns-if`. Компиляция JIT-страницы входит в inclusive-время первого вызова. Трасса пишется и при ошибке.
 
@@ -428,7 +428,7 @@ total self time: 21248.0 us
 
 ### 18.10.1 Встраивание
 
-В релизе поставляются два бинарника — `qualisp` (REPL/раннер с JIT) и `qprof` (агрегатор трасс), а также два Python-wheel; всего 8 файлов ассетов вместе с Windows-версиями, PDB, wheel и `SHA256SUMS.txt`. Исполняющий C ABI теперь есть: `libqualisp.so`/`qualisp.dll` (`ql_session_new/free`, `eval`, `eval_value`, `add_package`, `add_search_path`, `load_lock`, `set_backend`, `ql_string_free`, `ql_session_last_error`, `ql_abi_version`) и Python-пакет `qualisp` с `Session`/`QualispError`. `libqualisp` лежит внутри wheel, не отдельным ассетом; LSP по-прежнему использует отдельную analysis-only `libqualisplsp`.
+В релизе поставляются два бинарника — `qualisp` (REPL/раннер с JIT) и `qprof` (агрегатор трасс), а также два Python-wheel; всего 11 файлов ассетов вместе с Windows-версиями, PDB, wheel и `SHA256SUMS.txt`. Исполняющий C ABI теперь есть: `libqualisp.so`/`qualisp.dll` (`ql_session_new/free`, `eval`, `eval_value`, `add_package`, `add_search_path`, `load_lock`, `set_backend`, `ql_string_free`, `ql_session_last_error`, `ql_abi_version`) и Python-пакет `qualisp` с `Session`/`QualispError`. `libqualisp` лежит внутри wheel, не отдельным ассетом; LSP по-прежнему использует отдельную analysis-only `библиотека анализатора`.
 
 ```python
 from qualisp import Session
@@ -448,7 +448,7 @@ with Session() as ql:
 ```
  Если пакет stdlib не найден, передайте путь явно: `Session("stdlib.qlsl")`, `ql.add_package(...)`, `Session(search_path="packages")` или `Session(lock="qualisp.lock")`; `lock` и `search_path` взаимоисключающие, а `Session.add_search_path()`/`load_lock()` делают то же после создания.
 
-LSP-инструмент поставляется **в исходниках, не в ассетах**: `libqualisplsp` (Zig, analysis-only C ABI) и `qualisp-lsp` (Rust, stdio JSON-RPC) собираются локально командой `bash tools/lsp/build.sh`, расширение VSCodium — чистый JS в `editors/vscode/`, самодостаточный `zig-out/qualisp.vsix` делает `python3 editors/vscode/package-vsix.py`. Готового `qualisp-lsp`, `libqualisplsp.so/.dll` и `.vsix` в релизных ассетах нет. Анализатор не исполняет формы верхнего уровня документа: только `read → macroexpand → typecheck`; диагностики, definition, hover, documentSymbol, completion, documentHighlight и semantic tokens приходят из Zig. Lisp-форм LSP (`lsp-hover`, `(import lsp)` и т. п.) в языке нет.
+LSP-сервер и расширение редактора распространяются отдельно от основного релиза: сервер говорит по stdio JSON-RPC, расширение — тонкий клиент. Готового `qualisp-lsp` и VSIX в ассетах нет; анализатор не исполняет верхние формы документа, а даёт диагностику, definition, hover, documentSymbol, completion, documentHighlight и semantic tokens.
 
 ## 18.11 Параллелизм
 
@@ -458,16 +458,16 @@ LSP-инструмент поставляется **в исходниках, н�
 | `(await f)` / тип `:future` | `future.result()` / `concurrent.futures.Future` |
 | `(type-of (future (lambda () 1)))` → `FUTURE` | `type(Future()).__name__` |
 
-Глобалы в задаче доступны только для чтения; результат глубоко клонируется в stable при `await`. У задачи свой thread-local `Runtime` (свой scratch/world, копия глобалов). Возвращать future из future и ждать его в другом потоке нельзя.
+Глобалы в задаче доступны только для чтения; результат глубоко клонируется в stable при `await`. У задачи свой thread-local `рантайм` (свой scratch/world, копия глобалов). Возвращать future из future и ждать его в другом потоке нельзя.
 
 ```lisp
 (defvar f ((future (lambda () (+ 1 2))) . (:future :fixnum)))
 (print (await f))   ;; 3
 ```
 
-Тензорные ядра параллелятся независимо от `future`: `src/kernel_pool.zig` — отдельный пул вычислительных потоков, лениво создаваемый на первом достаточно большом вызове (`max(1, min(cpu-1, 8))` воркеров). Параллельны `elementwise`/`map` (порог ~256K), `matmul` по строкам, `reshape`/`transpose`, `tsum`/`tmean` с фиксированным порядком сведения (побайтовый паритет с последовательным вариантом), а в NS — `fillBand`, выбор ветки, `countingSort`, `gatherRows`/`scatterRows`. У воркеров нет `Runtime`: буферы выделяет вызывающий, общие `frame.pool`, `grads[]`, `rt.trace` остаются на одном потоке; вложенный параллелизм на воркерах отключён. `QUALISP_SERIAL=1` отключает пул полностью. Замер ReleaseFast, 16 ядер: matmul 15.9 → 7.6 мс (2.10×).
+Тензорные ядра параллелятся независимо от `future`: `stdlib` — отдельный пул вычислительных потоков, лениво создаваемый на первом достаточно большом вызове (`max(1, min(cpu-1, 8))` воркеров). Параллельны `elementwise`/`map` (порог ~256K), `matmul` по строкам, `reshape`/`transpose`, `tsum`/`tmean` с фиксированным порядком сведения (побайтовый паритет с последовательным вариантом), а в NS — `построение масок`, выбор ветки, `сортировка маршрутов`, сбор строк/раздача строк. У воркеров нет `рантайм`: буферы выделяет вызывающий, общие `общий пул`, `буферы градиентов`, `трассировка` остаются на одном потоке; вложенный параллелизм на воркерах отключён. `QUALISP_SERIAL=1` отключает пул полностью. Замер ReleaseFast, 16 ядер: matmul 15.9 → 7.6 мс (2.10×).
 
-> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` в 0.20.4 нет.
+> 🐍 Мир задачи — снимок, ближе к `multiprocessing`, чем к общему heap потоков Python. Отдельного модуля `async` и примитивов `pmap`/`chan`/`thread-count` нет.
 
 ## 18.12 Ошибки
 
@@ -518,11 +518,44 @@ LSP-инструмент поставляется **в исходниках, н�
 | `(to-device t)` / `(to-cpu t)` | `t.to("cuda")` / `t.cpu()` | внешний бэкенд, CPU id 0 |
 | `(t-device t)` / `(t-dtype t)` | `t.device` / `t.dtype` | интроспекция |
 | `(ptr-alloc n)` / `(ptr-load-i32 p)` | `ctypes`/`malloc` | явная память, `ptr-free` обязателен |
-| `qualisp-pack slice manifest.qlsp out.qlsl --with json,fs` | `pip install --no-deps` для выбранных модулей | срез stdlib с транзитивным замыканием |
+| `qualisp pack slice manifest.qlsp out.qlsl --with json,fs` | `pip install --no-deps` для выбранных модулей | срез stdlib с транзитивным замыканием |
 | `ql.eval_value(src)` / `ql.call("+", 1, 2)` | `eval` / обычный вызов | типизированные Python-значения, без handle'ов |
 | `(t-adam-update! p m v g lr step)` | `optimizer.step()` | fused Adam, один typed pass, CPU |
 | `(assert-throws thunk)` | `pytest.raises` | модуль `test` |
 
-ADT неизменяемы и сравниваются структурно через `equal`; mutable `defstruct` по-прежнему сравнивается по идентичности. `:sealed` в 0.20.4 сохраняется, но межмодульно не проверяется. `json` не строит структуры автоматически, а `fs` не делает рекурсивный обход и glob.
+ADT неизменяемы и сравниваются структурно через `equal`; mutable `defstruct` по-прежнему сравнивается по идентичности. `:sealed` сохраняется, но межмодульно не проверяется. `json` не строит структуры автоматически, а `fs` не делает рекурсивный обход и glob.
 
 > 🐍 Это не «Python-слой»: все конструкции остаются S-выражениями и проверяются статически. Таблица — только соответствия для перехода; `match-adt` строже `match`, потому что компилятор проверяет полноту и достижимость веток.
+
+## 18.14 Сокеты
+
+В 0.20.6 появились TCP/UDP-примитивы. Они работают со строками и `:u8`-тензорами; UDP `recv-from` возвращает `(data host port)`.
+
+| Qualisp | Python |
+|---|---|
+| `(socket-listen host port)` | `socket.socket().bind(); listen()` |
+| `(socket-accept sock)` | `accept()` |
+| `(socket-connect host port)` | `connect()` |
+| `(socket-udp-bind host port)` | UDP `bind()` |
+| `(socket-local-port sock)` | `getsockname()[1]` |
+| `(socket-send sock data)` | `sendall()` |
+| `(socket-send-to sock data host port)` | `sendto()` |
+| `(socket-recv sock n)` | `recv()` -> строка |
+| `(socket-recv-bytes sock n)` | `recv()` -> `:u8`-тензор |
+| `(socket-recv-from sock n)` | `recvfrom()` -> `(data host port)` |
+| `(socket-recv-from-bytes sock n)` | `recvfrom()` -> `(tensor host port)` |
+| `(socket-close sock)` | `close()` |
+
+```lisp
+(defvar srv (socket-listen "127.0.0.1" 0))
+(defvar port (socket-local-port srv))
+(defvar cli (socket-connect "127.0.0.1" port))
+(defvar conn (socket-accept srv))
+(socket-send cli "ping")
+(print (socket-recv conn 4))   ; "ping"
+(socket-close conn)
+(socket-close cli)
+(socket-close srv)
+```
+
+Сокеты блокирующие; таймаутов и неблокирующего режима в API нет. Для бинарных протоколов используйте `recv-bytes`/`send` с `:u8`-тензором, для текстовых — строки.

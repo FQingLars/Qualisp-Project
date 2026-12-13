@@ -1,6 +1,6 @@
 # Глава 16. Пакеты и FFI
 
-В 0.20.4 «пакетная экосистема» в смысле центрального реестра отсутствует, но пакеты как формат уже есть. Внешний код попадает в программу несколькими способами: быть частью встроенной stdlib (`import`), лежать в `.qlsl`-пакете, быть отдельным `.qlsp`-файлом, быть разделяемой C-библиотекой через FFI, быть встроенным через `libqualisp`/Python или подключить LSP-сервер из исходников для редактора. Ни `qvalent`, ни `pkg-install`, ни `http-get` нет: `.qlsl` распространяется файлом. Зато есть детерминированный упаковщик `qualisp-pack`, поиск пакетов по `--path`/`QUALISP_PATH`, lock-файл `qualisp.lock`, edge-профиль stdlib, исполняющий C ABI `libqualisp`, Python-wheel, QSRD и кросс-платформенный FFI-трамплин. LSP (`libqualisplsp` + `qualisp-lsp`) по-прежнему собирается из исходников, и его бинарник/VSIX **в релизные ассеты не входят** (§16.7).
+Пакетная экосистема в смысле центрального реестра отсутствует, но пакеты как формат уже есть. Внешний код попадает в программу несколькими способами: быть частью встроенной stdlib (`import`), лежать в `.qlsl`-пакете, быть отдельным `.qlsp`-файлом, быть разделяемой C-библиотекой через FFI, быть встроенным через `libqualisp`/Python или подключить LSP-сервер из исходников для редактора. Ни `qvalent`, ни `pkg-install`, ни `http-get` нет: `.qlsl` распространяется файлом. Зато есть детерминированный упаковщик `qualisp pack`, поиск пакетов по `--path`/`QUALISP_PATH`, lock-файл `qualisp.lock`, edge-профиль stdlib, исполняющий C ABI `libqualisp`, Python-wheel, QSRD и кросс-платформенный FFI-трамплин. LSP (`qualisp-lsp` + библиотека анализатора) и VSIX распространяются отдельно от основного релиза и **в релизные ассеты не входят** (§16.7).
 
 ## 16.1 Способы подключить код
 
@@ -15,7 +15,7 @@
 | `(ffi-load path)` + `(ffi-defun …)` | разделяемая C-библиотека с объявленными сигнатурами | `ctypes.CDLL` + `argtypes`/`restype` |
 | `libqualisp` C ABI / Python `Session` | встроить исполняющий рантайм в C-хост или Python-процесс | CPython embedding / `ctypes` |
 | `(save-image …)` / `(load-image …)` | снимок пользовательского мира в QSRD | `pickle` + восстановление сессии |
-| LSP из исходников | `libqualisplsp` (analysis-only C ABI) + `qualisp-lsp` (Rust) + расширение VSCodium | `pyright`/`rust-analyzer` из исходников |
+| LSP отдельно от релиза | `библиотека анализатора` (analysis-only C ABI) + `qualisp-lsp` + расширение VSCodium | `pyright`/`rust-analyzer` из исходников |
 
 Пакетного менеджера `qvalent` **нет** — нет ни CLI, ни манифеста `qvalent.toml`, ни команды `qvalent get user/repo`. Нет и модуля `pkg` с `(pkg-install …)`: сетевых примитивов `http-get` в рантайме нет. Это не «урезанный» менеджер, а осознанный non-goal: среда лежит в бинарнике или в `.qlsl`, а расширение — либо пакет, либо FFI, либо встраивание.
 
@@ -38,22 +38,22 @@
 - неизвестный модуль — `UnknownModule`, неизвестный экспорт — `UnknownExport`;
 - `FFI` и `NS` не модули: `(import FFI)` даёт `error: UnknownModule`.
 
-### Формат `.qlsl` и `qualisp-pack`
+### Формат `.qlsl` и `qualisp pack`
 
-`.qlsl` — детерминированный ZIP с хранимыми (stored) записями и манифестом `manifest.qlsp`; порядок файлов фиксирован, CRC32 проверяется при чтении. Упаковщик `qualisp-pack` (`src/qlsl.zig`, `src/pack_main.zig`) собирает пакет из каталога модулей; штатная сборка stdlib — `zig build pack`, результат `zig-out/share/qualisp/stdlib.qlsl`. Раннер принимает пакет флагом `--package` (можно повторять), каталог — `--path`, набор — `--lock`; Python — через `Session.add_package`, `add_search_path` и `load_lock`.
-
-```bash
-zig build pack
-qualisp --package zig-out/share/qualisp/stdlib.qlsl script.qlsp
-```
-
-В 0.20.4 упаковщик умеет собирать **срез stdlib**: `qualisp-pack slice <manifest.qlsp> <out.qlsl> --with mod1,mod2` оставляет только выбранные модули и их транзитивное замыкание по `import`/`import-from`. Имя, версия и ABI исходного манифеста сохраняются, порядок модулей и байты детерминированы; `core`/`error` считаются встроенным bootstrap и в срез не входят. Неизвестный модуль — `UnknownModule`.
+`.qlsl` — детерминированный ZIP с хранимыми (stored) записями и манифестом `manifest.qlsp`; порядок файлов фиксирован, CRC32 проверяется при чтении. Упаковщик `qualisp pack` собирает `.qlsl` из каталога модулей и манифеста; для stdlib результатом будет `qualisp-stdlib-0.20.6.qlsl`. Раннер принимает пакет флагом `--package` (можно повторять), каталог — `--path`, набор — `--lock`; Python — через `Session.add_package`, `add_search_path` и `load_lock`.
 
 ```bash
-qualisp-pack slice src/stdlib/manifest.qlsp mini.qlsl --with json,fs
+qualisp pack
+qualisp --package stdlib.qlsl script.qlsp
 ```
 
-Edge-профиль `zig build -Dembed-stdlib=false` оставляет в бинарнике только bootstrap `core`+`error`, а остальные 16 модулей ищет в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в `--package`. `-Dstrip=true` уменьшает артефакты. В тестовой сборке модули всегда вшиты (`builtin.is_test`), чтобы тесты не зависели от файла рядом.
+Упаковщик умеет собирать **срез stdlib**: `qualisp pack slice <manifest.qlsp> <out.qlsl> --with mod1,mod2` оставляет только выбранные модули и их транзитивное замыкание по `import`/`import-from`. Имя, версия и ABI исходного манифеста сохраняются, порядок модулей и байты детерминированы; `core`/`error` считаются встроенным bootstrap и в срез не входят. Неизвестный модуль — `UnknownModule`.
+
+```bash
+qualisp pack slice manifest.qlsp mini.qlsl --with json,fs
+```
+
+Edge-профиль `сборка -Dembed-stdlib=false` оставляет в бинарнике только bootstrap `core`+`error`, а остальные 16 модулей ищет в `stdlib.qlsl` рядом с бинарником (`bin/../share/qualisp/stdlib.qlsl`) или в `--package`. `-Dstrip=true` уменьшает артефакты. В тестовой сборке модули всегда вшиты (`builtin.is_test`), чтобы тесты не зависели от файла рядом.
 
 ### Поиск пакетов: `--path` и `QUALISP_PATH`
 
@@ -80,10 +80,10 @@ Lock фиксирует точный набор пакетов: относите
                   :sha256 "<64 lowercase hex>")))
 ```
 
-`qualisp-pack lock <out.lock> <pkg.qlsl>...` создаёт детерминированный lock: записи сортируются, пути хранятся относительно lock-файла и всегда с `/`. Поля обязательны, порядок не важен; дубликаты путей, неизвестные поля и версия не `1` — `BadLock`.
+`qualisp pack lock <out.lock> <pkg.qlsl>...` создаёт детерминированный lock: записи сортируются, пути хранятся относительно lock-файла и всегда с `/`. Поля обязательны, порядок не важен; дубликаты путей, неизвестные поля и версия не `1` — `BadLock`.
 
 ```bash
-qualisp-pack lock qualisp.lock packages/*.qlsl
+qualisp pack lock qualisp.lock packages/*.qlsl
 qualisp --lock qualisp.lock app.qlsp
 qualisp app.qlsp          # qualisp.lock рядом со скриптом подхватится сам
 qualisp --no-lock app.qlsp
@@ -95,7 +95,7 @@ qualisp --no-lock app.qlsp
 
 ### Бэкенды как `.qlsl`-пакеты
 
-Внешний вычислительный бэкенд — тоже `.qlsl`-пакет, но подключается не через `import`, а флагами `--backend`/`--backend-package` (или `QUALISP_BACKEND`). Штатный пример — `backends/rocm`: `zig build pack-rocm` собирает `rocm.qlsl`, после чего:
+Внешний вычислительный бэкенд — тоже `.qlsl`-пакет, но подключается не через `import`, а флагами `--backend`/`--backend-package` (или `QUALISP_BACKEND`). В релизе ROCm-бэкенд поставляется как `qualisp-rocm-0.20.0.qlsl`; после подключения:
 
 ```bash
 qualisp --backend rocm --backend-package ./rocm.qlsl app.qlsp
@@ -106,7 +106,7 @@ QUALISP_BACKEND=rocm qualisp app.qlsp
 
 ### 16.2.1 `libqualisp`: исполняющий C ABI
 
-`src/runtime_abi.zig` собирает `libqualisp.so`/`qualisp.dll` — отдельную библиотеку исполняющего рантайма, не путать с analysis-only `libqualisplsp` для LSP. Внутри — настоящая `Session` с JIT, собственным `std.Io.Threaded`, c-аллокатором и мьютексом вокруг вызовов.
+`stdlib` собирает `libqualisp.so`/`qualisp.dll` — отдельную библиотеку исполняющего рантайма, не путать с analysis-only `библиотека анализатора` для LSP. Каждая сессия изолирует состояние, ресурсы и потоки; вызовы сериализуются.
 
 ```c
 uint32_t ql_abi_version(void);
@@ -126,7 +126,7 @@ const char *ql_session_last_error(Handle *);
 
 ### 16.2.2 Python-пакет `qualisp`
 
-Wheel `qualisp-0.20.4-py3-none-<platform>` содержит `libqualisp` и `stdlib.qlsl`; обёртка — тонкий ctypes-слой, вся работа (reader, checker, JIT, исполнение) остаётся в Zig. `ctypes` отпускает GIL на время вызова, поэтому разные `Session` могут работать параллельно; одна сессия сериализует вызовы мьютексом.
+Wheel `qualisp-0.20.6-py3-none-<platform>` содержит `libqualisp` и `stdlib.qlsl`; обёртка — тонкий ctypes-слой, вся работа (reader, проверка типов, JIT, исполнение) остаётся в рантайме. `ctypes` отпускает GIL на время вызова, поэтому разные `Session` могут работать параллельно; одна сессия сериализует вызовы мьютексом.
 
 ```python
 from qualisp import Session
@@ -147,9 +147,9 @@ with Session(backend="rocm", backend_package="rocm.qlsl") as ql:
     ql.set_backend("rocm")                    # переключение во время работы
 ```
 
-`Session(*packages, library=None, search_path=None, lock=None, backend=None, backend_package=None)`: `lock` и `search_path` взаимоисключающие (`ValueError`). Если не передано ни пакетов, ни lock/search path, подключается встроенный `stdlib.qlsl`. `Session()` ищет библиотеку через `QUALISP_LIB`, затем рядом с пакетом и в `zig-out/lib`; `stdlib.qlsl` — через `QUALISP_STDLIB` или рядом с пакетом. Ошибки приходят как `QualispError`.
+`Session(*packages, library=None, search_path=None, lock=None, backend=None, backend_package=None)`: `lock` и `search_path` взаимоисключающие (`ValueError`). Если не передано ни пакетов, ни lock/search path, подключается встроенный `stdlib.qlsl`. `Session()` ищет библиотеку через `QUALISP_LIB`, затем рядом с пакетом и в каталоге установки; `stdlib.qlsl` — через `QUALISP_STDLIB` или рядом с пакетом. Ошибки приходят как `QualispError`.
 
-В 0.20.4 появился типизированный Python API: `eval_value(source, file=...)` возвращает обычные Python-значения (`None`, `bool`, `int`, `float`, `str`, список, `Sym`, `dict`), а `call(name, *args, file=...)` вызывает функцию и возвращает результат в том же виде. Это копии, а не handle'ы; освобождать ничего не нужно. Тензор приходит словарём с `dtype`, `shape`, `device` и `data`.
+Типизированный Python API: `eval_value(source, file=...)` возвращает обычные Python-значения (`None`, `bool`, `int`, `float`, `str`, список, `Sym`, `dict`), а `call(name, *args, file=...)` вызывает функцию и возвращает результат в том же виде. Это копии, а не handle'ы; освобождать ничего не нужно. Тензор приходит словарём с `dtype`, `shape`, `device` и `data`.
 
 ```python
 with Session() as ql:
@@ -161,6 +161,34 @@ with Session() as ql:
 Есть также кодогенератор `Program`/`Sym`/`Type`/`SList`/`Call`: он только рендерит S-выражения (`defun`, `defvar`, `call`, литералы), а `Session.run(program)` отправляет текст в тот же конвейер; второго AST или Python-макросов нет.
 
 > 🐍 `import ml` ≈ `import sklearn.metrics` из уже установленного окружения; `.qlsl` ≈ локальный wheel без индекса, а `Session` ≈ встроенный CPython, только язык другой.
+
+### 16.2.3 Подписи, доверие и lock v3
+
+Пакет можно подписать Ed25519. Ключ и подпись — отдельные файлы; подпись покрывает SHA-256 архива `.qlsl`.
+
+```bash
+qualisp keygen --private signing.key --public signing.pub
+qualisp sign package.qlsl --key signing.key      # создаёт package.qlsl.sig
+qualisp verify package.qlsl --signature package.qlsl.sig --trust-key signing.pub
+```
+
+Проверка возвращает `0`, если подпись математически верна **и** ключ входит в список доверенных; иначе — ошибку. Без `--trust-key` подпись не считается доверенной.
+
+Lock-файл версии 3 хранит подписанта и подпись:
+
+```lisp
+(lock :version 3
+      :packages ((:path "package.qlsl" :name "my-lib" :version "1.0.0"
+                  :sha256 "..." :signer "..." :signature "...")))
+```
+
+`--trust-key <file>` можно повторять; `--require-signature` запрещает загружать неподписанные пакеты. В Python:
+
+```python
+Session(trusted_keys=["signing.pub"], require_signatures=True)
+```
+
+C ABI: `ql_session_add_trusted_key(handle, path)` и `ql_session_require_signatures(handle, 1)`. Политика действует и на пакеты из lock-файла, и на пакеты, добавленные через `add_package`/`add_search_path`/`--package`.
 
 ## 16.3 Собственные файлы и образы
 
@@ -189,7 +217,7 @@ base                              ; → 10
 
 ## 16.4 FFI: вызов C-библиотек
 
-FFI — примитивы рантайма, а не модуль. Реализация — `src/ffi/ffi.zig`: C-типы, `Signature`, `FfiArgs`, `FfiFunction` и генератор trampoline. Собственный x86-64-трамплин вызывается по SysV (как весь JIT), но целевая C-функция получает **нативный ABI ОС**: SysV на Linux, Win64 на Windows. libffi не используется — внешних зависимостей нет.
+FFI — примитивы рантайма, а не модуль. Реализация — `stdlib`: C-типы, `Signature`, `FfiArgs`, `FfiFunction` и генератор trampoline. Собственный x86-64-трамплин вызывается по SysV (как весь JIT), но целевая C-функция получает **нативный ABI ОС**: SysV на Linux, Win64 на Windows. libffi не используется — внешних зависимостей нет.
 
 ### 16.4.1 ffi-load: загрузка библиотеки
 
@@ -201,7 +229,7 @@ FFI — примитивы рантайма, а не модуль. Реализ�
 (ffi-load "libm.so.6")    ; → 0 — индекс загруженной библиотеки
 ```
 
-На POSIX это `dlopen`/`dlsym` через `std.DynLib`. На Windows — `LoadLibraryA`/`GetProcAddress`/`FreeLibrary` напрямую: у `std.DynLib` в используемой версии Zig нет Windows-бэкенда. Хранилище — `Runtime.FfiLib`.
+На POSIX используется `dlopen`/`dlsym`, на Windows — `LoadLibraryA`/`GetProcAddress`/`FreeLibrary`. Загруженные библиотеки живут до `clear`/завершения сессии.
 
 > 🐍 `(ffi-load "libm.so.6")` ≈ `ctypes.CDLL("libm.so.6")`; только символы не «угадываются» при вызове, а объявляются явно.
 
@@ -220,7 +248,7 @@ FFI — примитивы рантайма, а не модуль. Реализ�
 - `void` — только в возврате;
 - символ ищется в уже загруженных библиотеках (`dlsym`); нет символа — ошибка на объявлении.
 
-`ffi-defun` регистрирует обычный callable; checker видит `:flonum`/`:fixnum`/`:ptr`/`:string`/`:nil`. Типы проверяются строго, без сниффинга; арность проверяется в обе стороны.
+`ffi-defun` регистрирует обычный callable; проверка типов видит `:flonum`/`:fixnum`/`:ptr`/`:string`/`:nil`. Типы проверяются строго, без сниффинга; арность проверяется в обе стороны.
 
 ```lisp
 (ffi-defun "sqrtf" c-sqrtf f32 (x f32))
@@ -284,7 +312,7 @@ FFI — примитивы рантайма, а не модуль. Реализ�
 - `(f64, u64)` → `xmm0` + `rcx`;
 - `(u64, f64)` → `rcx` + `xmm1` (xmm0 при этом мусор).
 
-Генерируемый код: `push rbx; mov rbx,rdi` → аргументы → `call [target]` → возврат (`rax` для int/ptr, `xmm0` → `ret_i` для f32/f64 через `movq`/`movss`) → `pop rbx; ret`. Проверено под Wine на `kernel32` (`GetCurrentProcessId`, `lstrlenA`, `MultiByteToWideChar` с 6 аргументами), `msvcrt pow` и сгенерированных DLL со смешанными и стековыми аргументами. Тесты: **1233 на Linux и 1233 на Windows** (3 POSIX-FFI пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы).
+Генерируется переходник: сохраняет callee-saved состояние, раскладывает аргументы по регистрам и стеку, вызывает целевую функцию и возвращает результат нужного типа. Проверено под Wine на `kernel32` (`GetCurrentProcessId`, `lstrlenA`, `MultiByteToWideChar` с 6 аргументами), `msvcrt pow` и сгенерированных DLL со смешанными и стековыми аргументами. Тесты: **1288 на Linux и 1288 на Windows** (3 POSIX-FFI пропускаются, 1 Windows-FFI проверяет kernel32/msvcrt и стековые аргументы).
 
 | Ограничение | Комментарий |
 |---|---|
@@ -354,15 +382,15 @@ Q2 — секция `model`:
 
 **`qsrd-save`/`qsrd-load` в релизе нет** — это `unknown function`. Рабочие точки входа — `save-image`/`load-image` и `save-weights`/`load-weights`.
 
-### Инструмент `tools/qsrd` (Rust)
+### Инструмент проверки QSRD
 
-Читатель формата на Rust (`tools/qsrd/main.rs`): `inspect`, `verify`, `cat`, `params`, `symbols`, `extract`. Конформанс-корпус (`tools/qsrd/corpus/basic.qlsp`, `weights.qlsp`) и `check.sh` сверяют вывод. Готовые бинари есть только у `qprof`; читатель собирается из исходников.
+Отдельная утилита умеет вывести `inspect`, `verify`, `cat`, `params`, `symbols`, `extract`. В релиз она не входит; готовый бинарник есть только у `qprof`.
 
-> 🐍 `save-image` ≈ `pickle.dump`, `save-weights` ≈ `torch.save(model.state_dict())`, а `tools/qsrd verify` ≈ утилита проверки контрольных сумм архива: формат сам несёт crc32 и версию секций.
+> 🐍 `save-image` ≈ `pickle.dump`, `save-weights` ≈ `torch.save(model.state_dict())`, а утилита QSRD ≈ проверка контрольных сумм архива: формат сам несёт crc32 и версию секций.
 
 ## 16.6 CLI, аргументы и трассировка
 
-C-хост теперь существует (`libqualisp`, §16.2.1), а CLI остаётся основным способом запуска. Отдельный C ABI у LSP (`libqualisplsp`) — analysis-only и собирается из исходников (§16.7).
+C-хост теперь существует (`libqualisp`, §16.2.1), а CLI остаётся основным способом запуска. Отдельный C ABI у LSP (`библиотека анализатора`) — analysis-only и распространяется отдельно (§16.7).
 
 ```text
 usage: qualisp [--backend <name>] [--backend-package <pkg.qlsl>]
@@ -372,7 +400,7 @@ usage: qualisp [--backend <name>] [--backend-package <pkg.qlsl>]
 
 | Формы/флаги | Поведение |
 |---|---|
-| `--version` | `qualisp 0.20.4`, exit 0 |
+| `--version` | `qualisp 0.20.6`, exit 0 |
 | `--help`, `-h`, `-v` | usage + `error: BadArguments`, exit 1 |
 | `--trace` без файла | `BadArguments` |
 | `--backend` без имени | `BadArguments`; `cpu` — встроенный, остальные — из пакета |
@@ -397,41 +425,23 @@ name                          calls       total_us        self_us   self%
 FIB                           21891      1867136.0       152565.0  100.0%
 ```
 
-Пишется Chrome Trace JSON: события `B`/`E`, микросекунды, `pid=1,tid=1`; трасса пишется и при ошибке. Инструментированы только невидимые из AST точки — границы вызовов функций, вызов HLO-графа, фаза `ns-if`. Компиляция JIT-страницы входит в inclusive-время первого вызова. Агрегатор `tools/qprof` на Rust: `qprof <trace.json> [--top N]`; без аргументов — `usage: qprof <trace.json> [--top N]` (exit 2), `qprof --help` трактует флаг как файл.
+Пишется Chrome Trace JSON: события `B`/`E`, микросекунды, `pid=1,tid=1`; трасса пишется и при ошибке. Инструментированы только невидимые из AST точки — границы вызовов функций, вызов HLO-графа, фаза `ns-if`. Компиляция JIT-страницы входит в inclusive-время первого вызова. Агрегатор `инструменты` : `qprof <trace.json> [--top N]`; без аргументов — `usage: qprof <trace.json> [--top N]` (exit 2), `qprof --help` трактует флаг как файл.
 
 > 🐍 `qualisp --trace` + `qprof` ≈ `python -m cProfile script.py` и `pstats.Stats(...).sort_stats('tottime').print_stats(10)`: профиль включается снаружи, а не директивами в исходнике.
 
-## 16.7 LSP и редактор: собирается из исходников
+## 16.7 LSP и редактор
 
-LSP — технологический инструмент, а не модуль и не примитив языка. В `(import LSP)` получается `error: UnknownModule`, а Lisp-фор `lsp-hover`, `lsp-diagnostics` и т. п. в бинаре нет. Сервер — отдельный процесс, говорящий по stdio JSON-RPC.
-
-**Один источник истины.** Синтаксис, типы и диагностика живут в Zig-компиляторе; Rust — только протокольная оболочка: нет второго ридера, чекера или AST. Инкрементального парсера нет, на `didChange` делается полный reparse. Анализатор **никогда не исполняет формы верхнего уровня** документа: `read → macroexpand → typecheck`; единственное выполнение кода — тела макросов. `emit`/`run` для анализируемого файла не вызываются. Библиотека называется `libqualisplsp`; исполняющий `libqualisp` — отдельная библиотека (`src/runtime_abi.zig`, §16.2.1), и LSP её не использует.
-
-| Компонент | Что это |
-|---|---|
-| `src/lsp_abi.zig` | Zig-библиотека с analysis-only C ABI (`addLibrary`, `link_libc`, rpath `$ORIGIN`) |
-| `tools/qualisp-lsp/` | Rust-сервер, stdio JSON-RPC; зависимости только `libloading`, `serde`, `serde_json`, фрейминг написан вручную |
-| `editors/vscode/` | расширение VSCodium/VS Code на чистом JS, без npm-зависимостей: язык `qualisp`, `*.qlsp`, JSON-RPC, коллекция диагностик, 4 провайдера |
-
-`libloading` ищет библиотеку в порядке `$QUALISP_LIB` → каталог сервера → `../lib/` → системные пути; POSIX — `libqualisplsp.so`, Windows — `qualisplsp.dll`. Параллельные запросы сериализуются Rust-мьютексом: на процесс — один анализатор.
-
-C ABI (`src/lsp_abi.zig`) экспортирует `ql_analyzer_new`/`free`, `ql_analyzer_set_source`/`check`/`diagnostics` (+ `ql_diagnostics_free`), `ql_analyzer_document_symbols` (+ free), `ql_analyzer_definition` (+ `ql_locations_free`), `ql_analyzer_hover` (+ `ql_symbol_info_free`), `ql_analyzer_completion` (+ free), `ql_analyzer_document_highlight` (+ free), `ql_analyzer_semantic_tokens` (+ free), `ql_analyzer_register_stdlib`. Возврат `int`: `0` — ok, `1` — не найдено/диагностики, `-1` — внутренняя ошибка. Все буферы освобождаются парной `ql_*_free` из той же библиотеки, строки — NUL-терминированные копии. Позиции: line 1-based, column/offset — **байты**; перевод UTF-16 ↔ bytes делает Rust.
-
-Что реально работает:
+LSP-сервер и расширение редактора поставляются отдельно от основного релиза и не входят в набор ассетов. Сервер — stdio JSON-RPC; расширение — тонкий клиент без второго анализатора.
 
 | Запрос | Поведение |
 |---|---|
-| `textDocument/publishDiagnostics` | ошибки reader'а и чекерера, включая старый позиционный вид аннотаций с позицией |
-| `textDocument/definition` | `defun`/`defvar`/`defstruct`/`deftrait`; поиск по `.qlsp` воркспейса и встроенным stdlib-модулям (`qualisp/registerDocuments`, `ql_analyzer_register_stdlib`) |
-| `textDocument/hover` | статический тип + исходная форма определения и комментарий над ней (докстрингов в языке нет) |
+| `textDocument/publishDiagnostics` | ошибки reader'а и проверки типов, включая старый позиционный вид аннотаций |
+| `textDocument/definition` | `defun`/`defvar`/`defstruct`/`deftrait`; файлы воркспейса и встроенные модули |
+| `textDocument/hover` | статический тип, исходная форма и комментарий над определением |
 | `textDocument/documentSymbol` | outline верхнего уровня |
 | `textDocument/completion` | примитивы, экспорты stdlib, локальные биндинги |
 | `textDocument/documentHighlight` | все вхождения символа под курсором |
-| `textDocument/semanticTokens/full` | 7 типов: type/function/variable/keyword/string/number/comment; легенда и дельта-кодирование — в Rust |
-| `didChange` | полная пересылка текста |
+| `textDocument/semanticTokens/full` | типы, функции, переменные, ключевые слова, строки, числа, комментарии |
 
-Проверка: 16 Zig ABI-тестов и 12 Rust-интеграционных тестов над stdio (initialize/capabilities, пустые диагностики, old-syntax diagnostic, didChange, UTF-16-колонки, documentSymbol, definition+hover, completion, documentHighlight, semanticTokens, hover с формой и комментарием, definition из другого файла); мок-тест расширения — `node editors/vscode/test/smoke.js`.
+Анализатор не исполняет верхние формы документа. Пути к серверу и библиотеке задаются настройками `qualisp.lsp.serverPath` / `qualisp.lsp.libraryPath`. Демо — `lsp-demo.qlsp` (гл. 17.8).
 
-**Честно про поставку.** В ассетах 0.20.4 восемь файлов: два `qualisp`, три `qprof`, два Python-wheel (`qualisp-0.20.4-py3-none-linux_x86_64.whl`, `...-win_amd64.whl`) и `SHA256SUMS.txt`. `libqualisp` лежит внутри wheel, отдельного ассета нет. Готового `qualisp-lsp`, standalone `libqualisplsp.so/.dll` и `.vsix` там **нет**. LSP поставляется в исходниках: чтобы получить сервер и расширение, соберите их локально — `bash tools/lsp/build.sh` (результат — `zig-out/lsp/`), затем `node editors/vscode/test/smoke.js` или `python3 editors/vscode/package-vsix.py` (самодостаточный `zig-out/qualisp.vsix`, ставится `codium --install-extension zig-out/qualisp.vsix --force`, без `vsce` и npm). Пути переопределяются настройками `qualisp.lsp.serverPath` / `qualisp.lsp.libraryPath`. Демо — `examples/lsp-demo.qlsp` (гл. 17.8).
-
-> 🐍 Как `rust-analyzer`: бинарник всегда можно собрать из исходников, но в готовый релиз языка он не обязательно входит. Расширение при этом тонкое, как клиент LSP на чистом JS, а не сам компилятор на TypeScript.
